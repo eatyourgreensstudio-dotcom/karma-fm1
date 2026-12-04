@@ -19,6 +19,11 @@ export const OUR_LOADER = (id) => /^ota-FM-1_9\d\d$/i.test(id.text);
 // the names Windows / macOS give the stock firmware; (3.1.3) "FM1": M-VAVE's FM1 Open firmware names its port
 // "FM1 Community" (6 failed installs in two days, 2026-11-14..15, all "not found" with that port there)
 export const FM1_PORT = /fm-?1|felucca|karma|sloop|clipper|ota|composite|sinco|usb-midi/i;
+// (2026-12-04) other custom firmwares the installer knows by their port names: Guilherme Ruppert's FMini-1 (a
+// Minimoog-style Felucca fork, USB name "FMini-1 Update"; 3 failed installs 2026-11-26..12-04, all "not found" with that
+// port there). Going from one custom firmware straight to another is not tested, so such an FM-1 is never probed or
+// written: the page sends the player to M-VAVE's M-UPGRADE to put the official firmware back first. Add names here.
+export const OTHER_FW_PORT = /fmini/i;
 // (3.1.3) M-VAVE's FM1 Open firmware: its identity ("FM1_OFFICIAL_OPEN", "FM1_COMMUNITY_3"; V14 on: "FM-1_80000" and two
 // digits) and its update loader's ("ota-FM1C_" and a build id in hex). Its updater takes only M-VAVE's own firmware, and
 // only after being told the package's length and SHA-256 (as documented by Charles Vestal's fm1-base and Chris Farrell's
@@ -37,7 +42,8 @@ export function safeNames(names) {
 }
 
 // errors carry a code the pages translate: notfound, model, stopped, noloader, lost, noreturn,
-// mismatch (detail: the identity the device reports), badreq, foreign (detail: the loader's identity)
+// mismatch (detail: the identity the device reports), badreq, foreign (detail: the loader's identity),
+// otherfw (detail: the port name of an FM-1 under another custom firmware, OTHER_FW_PORT)
 function fail(code, msg, detail = "") { const e = new Error(msg); e.code = code; e.detail = detail; return e; }
 
 export function pack7(data) {
@@ -145,10 +151,11 @@ export class Updater {
     // (3.0.4, 2026-11-07: 4 in 10 installs ended "not found") what this search met, for why: probe.ports MIDI inputs,
     // probe.fm1 with an FM-1's name, probe.busy of them could not be opened (another app holds it), probe.silent did not
     // answer
-    const probe = this.probe = { ports: 0, fm1: 0, busy: 0, silent: 0 };
+    const probe = this.probe = { ports: 0, fm1: 0, busy: 0, silent: 0, other: "" };
     for (const input of this.access.inputs.values()) {
       if (input.state === "disconnected") continue;
       probe.ports++;
+      if (OTHER_FW_PORT.test(input.name || "")) { probe.other = probe.other || input.name; continue; }   // (never probed)
       if (!FM1_PORT.test(input.name || "")) continue;   // never probe other gear
       probe.fm1++;
       const output = outs.find((o) => o.name === input.name) || (outs.length === 1 ? outs[0] : null);
@@ -225,6 +232,11 @@ export class Updater {
   async install(image, product, onStep) {
     const step = onStep || (() => {});
     const dev = await this.find((id) => !IS_OTA(id));
+    if (!dev && this.probe && this.probe.other) {   /* (2026-12-04) an FM-1 under another custom firmware (OTHER_FW_PORT) */
+      const e = fail("otherfw", `the FM-1 runs another custom firmware (${this.probe.other}): put the official firmware back first, nothing was written`, this.probe.other);
+      e.names = [this.probe.other];
+      throw e;
+    }
     if (!dev) {
       const e = fail("notfound", "FM-1 not found (USB cable, and no other app using it?)", this.seen());
       e.reason = this.why();

@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { logicalImage, productOf } from "./fm1pkg.js";
-import { Updater, pack7, unpack7, FM1_PORT, safeNames } from "./fm1ota.js";
+import { Updater, pack7, unpack7, FM1_PORT, OTHER_FW_PORT, safeNames } from "./fm1ota.js";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${what.padEnd(64)} ${cond ? "ok" : "FAIL"}`); if (!cond) failed++; };
@@ -1571,6 +1571,23 @@ async function updater() {
     ok(["open", "openota", "nf_open", "o_backup", "o_wb", "o_close"].every((k) => (page.match(new RegExp(`(^|[^A-Za-z_])${k}: "`, "gm")) || []).length === 2) &&
        /open: \["o_backup", "o_wb", "o_close", "h_again"\]/.test(page) && /fm1-workbench/.test(page),
        "installer: FM1 Open: the way back to V15 with M-VAVE's FM1 Workbench, in English and Japanese");
+  }
+  {   /* (2026-12-04) another custom firmware (FMini-1, port "FMini-1 Update"): never probed, never written; 'otherfw' */
+    ok(OTHER_FW_PORT.test("FMini-1 Update") && !OTHER_FW_PORT.test("FM-1 KARMA") && !OTHER_FW_PORT.test("Felucca Update"),
+       "fm1ota.js: OTHER_FW_PORT knows FMini-1, not KARMA / Felucca");
+    for (const [idt, boot] of [["FM-1_900", false], ["ota-FM-1_900", true]]) {
+      const fm = new FakeFM1(image, { name: "FMini-1 Update", identity: idt });
+      if (boot) fm.boot(idt, "FMini-1 Update");
+      const up = new Updater(fm.access);
+      const rs = await up.resume(image).then((v) => v, (x) => x);
+      const ef = await up.install(image, "FM-1_926").then(() => null, (x) => x);
+      ok(rs === false && ef && ef.code === "otherfw" && ef.detail === "FMini-1 Update" && ef.names[0] === "FMini-1 Update" && fm.served === 0,
+         `fm1ota.js: an FM-1 under FMini-1 (${boot ? "its update mode" : "running"}): not resumed, 'otherfw', nothing written`);
+    }
+    const page = readFileSync(new URL("./index_pkg.html", import.meta.url), "utf8");
+    ok(["otherfw", "nf_otherfw", "f_backup", "f_dl", "f_after"].every((k) => (page.match(new RegExp(`(^|[^A-Za-z_])${k}: "`, "gm")) || []).length === 2) &&
+       /otherfw: \["f_backup", "f_dl", "stock3", "stock4", "f_after"\]/.test(page) && /e\.code === "otherfw"\) \{/.test(page),
+       "installer: another custom firmware: back to official with M-UPGRADE first, in English and Japanese");
   }
   const back = new FakeFM1(image, { finalIdentity: "FM-1_015" });   /* the return to the official V15, interrupted */
   back.boot("ota-FM-1_015", "FM-1 Update");

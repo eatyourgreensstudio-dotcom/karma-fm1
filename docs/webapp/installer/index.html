@@ -171,6 +171,11 @@ const OUR_LOADER = (id) => /^ota-FM-1_9\d\d$/i.test(id.text);
 // the names Windows / macOS give the stock firmware; (3.1.3) "FM1": M-VAVE's FM1 Open firmware names its port
 // "FM1 Community" (6 failed installs in two days, 2026-11-14..15, all "not found" with that port there)
 const FM1_PORT = /fm-?1|felucca|karma|sloop|clipper|ota|composite|sinco|usb-midi/i;
+// (2026-12-04) other custom firmwares the installer knows by their port names: Guilherme Ruppert's FMini-1 (a
+// Minimoog-style Felucca fork, USB name "FMini-1 Update"; 3 failed installs 2026-11-26..12-04, all "not found" with that
+// port there). Going from one custom firmware straight to another is not tested, so such an FM-1 is never probed or
+// written: the page sends the player to M-VAVE's M-UPGRADE to put the official firmware back first. Add names here.
+const OTHER_FW_PORT = /fmini/i;
 // (3.1.3) M-VAVE's FM1 Open firmware: its identity ("FM1_OFFICIAL_OPEN", "FM1_COMMUNITY_3"; V14 on: "FM-1_80000" and two
 // digits) and its update loader's ("ota-FM1C_" and a build id in hex). Its updater takes only M-VAVE's own firmware, and
 // only after being told the package's length and SHA-256 (as documented by Charles Vestal's fm1-base and Chris Farrell's
@@ -189,7 +194,8 @@ function safeNames(names) {
 }
 
 // errors carry a code the pages translate: notfound, model, stopped, noloader, lost, noreturn,
-// mismatch (detail: the identity the device reports), badreq, foreign (detail: the loader's identity)
+// mismatch (detail: the identity the device reports), badreq, foreign (detail: the loader's identity),
+// otherfw (detail: the port name of an FM-1 under another custom firmware, OTHER_FW_PORT)
 function fail(code, msg, detail = "") { const e = new Error(msg); e.code = code; e.detail = detail; return e; }
 
 function pack7(data) {
@@ -297,10 +303,11 @@ class Updater {
     // (3.0.4, 2026-11-07: 4 in 10 installs ended "not found") what this search met, for why: probe.ports MIDI inputs,
     // probe.fm1 with an FM-1's name, probe.busy of them could not be opened (another app holds it), probe.silent did not
     // answer
-    const probe = this.probe = { ports: 0, fm1: 0, busy: 0, silent: 0 };
+    const probe = this.probe = { ports: 0, fm1: 0, busy: 0, silent: 0, other: "" };
     for (const input of this.access.inputs.values()) {
       if (input.state === "disconnected") continue;
       probe.ports++;
+      if (OTHER_FW_PORT.test(input.name || "")) { probe.other = probe.other || input.name; continue; }   // (never probed)
       if (!FM1_PORT.test(input.name || "")) continue;   // never probe other gear
       probe.fm1++;
       const output = outs.find((o) => o.name === input.name) || (outs.length === 1 ? outs[0] : null);
@@ -377,6 +384,11 @@ class Updater {
   async install(image, product, onStep) {
     const step = onStep || (() => {});
     const dev = await this.find((id) => !IS_OTA(id));
+    if (!dev && this.probe && this.probe.other) {   /* (2026-12-04) an FM-1 under another custom firmware (OTHER_FW_PORT) */
+      const e = fail("otherfw", `the FM-1 runs another custom firmware (${this.probe.other}): put the official firmware back first, nothing was written`, this.probe.other);
+      e.names = [this.probe.other];
+      throw e;
+    }
     if (!dev) {
       const e = fail("notfound", "FM-1 not found (USB cable, and no other app using it?)", this.seen());
       e.reason = this.why();
@@ -478,6 +490,11 @@ const TEXT = {
     open: "この FM-1 には M-VAVE の FM1 Open ファームウェアが入っています。KARMA はその上に直接インストールできません。先に公式ファームウェアに戻してから KARMA をインストールしてください。何も書き込んでいません。識別名: ",
     openota: "FM-1 は M-VAVE の FM1 Open の書き込みモードになっています。何も書き込んでいません。下の手順で M-VAVE の FM1 Workbench から完了してください: ",
     nf_open: "FM1 Open の FM-1 に KARMA を入れるには:",
+    otherfw: "この FM-1 には別のカスタムファームウェアが入っています。KARMA はほかのカスタムファームウェアの上に直接インストールしません。先に M-VAVE の公式ファームウェアに戻してから KARMA をインストールしてください。何も書き込んでいません。USB の名前: ",
+    nf_otherfw: "ほかのカスタムファームウェアの FM-1 に KARMA を入れるには:",
+    f_backup: "残したいものを、そのファームウェアのエディタやツールでバックアップしてください。KARMA はそのプロジェクトを開けません。",
+    f_dl: "M-VAVE のアップデーター M-UPGRADE と公式ファームウェアを www.m-vave.com/download からダウンロードしてください（Downloads → PC Software、PC Firmware → FM-1）。",
+    f_after: "FM-1 が公式ファームウェアに戻ったら、このページに戻って「インストール」を押してください。",
     o_backup: "残したいものを M-VAVE の FM1 Workbench（Projects & sounds）でバックアップしてください。KARMA は FM1 Open のプロジェクトやサンプルを開けません。",
     o_wb: "Chrome で M-VAVE の FM1 Workbench（open.m-vave.com/fm1-workbench）を開き、Update firmware → Restore original V15。接続し、バックアップを確認して Install original V15 を押し、警告を承認してください。メインの更新ボタンではありません（そちらは FM1 Open をもう一度入れます）。",
     o_close: "FM-1 が V15 になったら Workbench のタブを閉じてください（FM-1 を使えるのは一度にひとつのページだけです）。",
@@ -553,6 +570,11 @@ const TEXT = {
     open: "This FM-1 runs M-VAVE's FM1 Open firmware. KARMA cannot be installed over it directly: put the official firmware back first, then install KARMA. Nothing was written. Its identity: ",
     openota: "The FM-1 is in the update mode of M-VAVE's FM1 Open firmware. Nothing was written. Finish with M-VAVE's FM1 Workbench as below: ",
     nf_open: "To install KARMA on an FM-1 with FM1 Open:",
+    otherfw: "This FM-1 runs another custom firmware. KARMA is not installed straight over another custom firmware: put M-VAVE's official firmware back first, then install KARMA. Nothing was written. Its USB name: ",
+    nf_otherfw: "To install KARMA on an FM-1 with another custom firmware:",
+    f_backup: "Back up what you want to keep with that firmware's own editor or tools: KARMA cannot open its projects.",
+    f_dl: "Download M-VAVE's updater, M-UPGRADE, and the official FM-1 firmware from www.m-vave.com/download (Downloads → PC Software; PC Firmware → FM-1).",
+    f_after: "When the FM-1 runs the official firmware again, come back to this page and press Install.",
     o_backup: "Back up what you want to keep with M-VAVE's FM1 Workbench (Projects & sounds): KARMA cannot open FM1 Open's projects or samples.",
     o_wb: "In Chrome, open M-VAVE's FM1 Workbench (open.m-vave.com/fm1-workbench) → Update firmware → Restore original V15. Connect, confirm your backup, click Install original V15 and accept the warning. Not the main update button: that one installs FM1 Open again.",
     o_close: "When the FM-1 runs V15, close the Workbench tab: only one page at a time can use the FM-1.",
@@ -577,7 +599,8 @@ const DEV = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
    shown as a list under the status; it turns green when an FM-1 is plugged in meanwhile */
 const HELP = { noports: ["h_cable", "h_direct", "h_on", "h_mac", "h_again"], nofm1: ["h_cable", "h_direct", "h_on", "h_mac", "h_again"],
                busy: ["h_close", "h_replug", "h_again"], silent: ["h_replug", "h_power", "h_close", "h_again"],
-               open: ["o_backup", "o_wb", "o_close", "h_again"] };   /* (3.1.3) M-VAVE's FM1 Open (fm1ota.js OPEN_RE) */
+               open: ["o_backup", "o_wb", "o_close", "h_again"],   /* (3.1.3) M-VAVE's FM1 Open (fm1ota.js OPEN_RE) */
+               otherfw: ["f_backup", "f_dl", "stock3", "stock4", "f_after"] };   /* (2026-12-04) another custom firmware (OTHER_FW_PORT) */
 /* (2026-11-11) Android: every failure 11-09..11 was "noports" on Android (no MIDI device at all): a charging-only
    cable, or the phone's OTG switch off (some phones turn it off by themselves); a computer is the way out */
 const ANDROID = /Android/.test(navigator.userAgent);
@@ -665,7 +688,7 @@ let job = "install";                               /* (what the counts call it: 
 const failed = (e, midi) => {
   const why = e && e.code === "notfound" && e.reason ? `/${e.reason} (${OS})` : "";   /* (3.0.4: the counts say why, which system) */
   /* (2026-11-08) other gear only: which names (a new FM-1 under a name the installer does not know?), anonymous */
-  const seen = e && e.reason === "nofm1" && e.names ? ` [${safeNames(e.names).join(" | ")}]` : "";
+  const seen = e && (e.reason === "nofm1" || e.code === "otherfw") && e.names ? ` [${safeNames(e.names).join(" | ")}]` : "";
   /* (2026-11-18) the reason and system in the event's name: GoatCounter keeps one title per name, so with one name
    * for every failure only the first reason ever showed */
   const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32);
@@ -683,6 +706,10 @@ const failed = (e, midi) => {
           showHelp(helpReason);
         }
       };
+  }
+  if (e && e.code === "otherfw") {                 /* (2026-12-04) another custom firmware: back to official with M-UPGRADE first */
+    helpFound = false;
+    showHelp("otherfw");
   }
   if (e && (e.code === "open" || e.code === "openota")) {   /* (3.1.3) FM1 Open: the way back to V15, then KARMA */
     helpFound = false;
