@@ -222,3 +222,8 @@ CH3 #	track 3 channel #
 CH4 #	drum channel #
 OTHER SEL	other channels play the selected track
 MODEL DRUM	model drum
+# 3.2: the SAMPLE track (SMP) and EDIT > VOCODER
+CARR	carrier
+SENS	sensitivity
+FWD	forward
+1SHOT	one shot

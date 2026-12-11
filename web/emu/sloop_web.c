@@ -8,7 +8,7 @@
  *     through the FM-1's key matrix;
  *   - the screen: the harness's 240 x 240 RGB565 frame.
  * Not here (the harness has doubles for them): the flash (projects, user presets and settings are not
- * kept), USB, TRS MIDI, the boot and the power-on LED sweep.
+ * kept), USB (but its audio in: the browser's mic, web_mic), TRS MIDI, the boot and the power-on LED sweep.
  *   web/emu/build.sh  ->  build/emu/{sloop.wasm, worklet.js, index.html} */
 #include <stdint.h>
 #define FM1_NCOL 11u
@@ -21,6 +21,8 @@ static const int8_t FM1_KEYMAP[6][FM1_NCOL] = {      /* as hal/fm1_input.h: key 
     {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
 };
 #define UI_PAGES_HARNESS_ONLY 1
+#define FELUCCA_UAC 1                                /* (KARMA 3.2) usb.c's USB audio in: SAMPLE's input, its meter and strip
+                                                     * (spk_stem, spk.peak, spk_wave), fed by the browser's mic (web_mic) */
 #include "../../tests/ui_pages_test.c"
 
 #define EXPORT __attribute__((used, visibility("default")))
@@ -32,12 +34,72 @@ static float ring[RING * 2];
 static uint32_t ring_w, ring_r, web_booted;
 static float out_l[1024], out_r[1024];
 
+/* (KARMA 3.2) the browser's mic as the FM-1's USB audio output (what a computer plays into it): SAMPLE records it
+ * (REC on its EDIT page), the VOCODER takes it as the words. The page hands frames in as they come (web_mic, 128 a
+ * render quantum); the device takes CTL a block in bursts (web_frame), so a FIFO of its own primed to MIC_PRIME,
+ * not usb.c's ring and its rate loop (made for a packet a ms). Not mixed into the output: no feedback through the
+ * computer's speakers */
+#define MIC_N 8192u
+#define MIC_PRIME 1536u
+static int16_t mic_in[2048];                          /* the page writes n frames here: L, R interleaved */
+static int16_t mic_l[MIC_N], mic_r[MIC_N];
+static uint32_t mic_w, mic_rd, mic_go, mic_on;
+EXPORT int16_t *web_mic_buf(void) { return mic_in; }
+EXPORT void web_mic(uint32_t n)                       /* n frames (<= 1024) in; 0: the mic stopped */
+{
+    uint32_t i;
+    if (!n) {
+        mic_on = 0;
+        return;
+    }
+    if (n > 1024u)
+        n = 1024u;
+    mic_on = 1;
+    for (i = 0; i < n; i++) {
+        if (mic_w - mic_rd >= MIC_N)
+            mic_rd++;                                 /* (full: the oldest goes) */
+        mic_l[mic_w % MIC_N] = mic_in[2u * i];
+        mic_r[mic_w % MIC_N] = mic_in[2u * i + 1u];
+        mic_w++;
+    }
+}
+static void mic_block(uint32_t n)                    /* as audio.c after spk_mix: the input's block into SAMPLE */
+{
+    uint32_t i, pk = 0;
+    int32_t wmx = 0, wmn = 0;
+    if (!mic_go && mic_on && mic_w - mic_rd >= MIC_PRIME)
+        mic_go = 1;
+    for (i = 0; i < n; i++) {
+        int32_t l = 0, r = 0, a;
+        if (mic_go && mic_w != mic_rd) {
+            l = mic_l[mic_rd % MIC_N], r = mic_r[mic_rd % MIC_N];
+            mic_rd++;
+        } else {
+            mic_go = 0;                               /* (ran dry, or the mic stopped: primed again) */
+        }
+        spk_stem[0][i] = (int16_t)l, spk_stem[1][i] = (int16_t)r;
+        wmx = l > wmx ? l : wmx, wmx = r > wmx ? r : wmx;
+        wmn = l < wmn ? l : wmn, wmn = r < wmn ? r : wmn;
+        a = l < 0 ? -l : l;
+        pk = (uint32_t)a > pk ? (uint32_t)a : pk;
+        a = r < 0 ? -r : r;
+        pk = (uint32_t)a > pk ? (uint32_t)a : pk;
+    }
+    spk.go = (uint8_t)(mic_on != 0);                  /* (the SAMPLE screen: the input live, its strip) */
+    spk_wave_acc(wmx, wmn, n);
+    if (pk > spk.peak)
+        spk.peak = pk;
+    smp_rec_block(spk_stem[0], spk_stem[1], n);
+    voc_mic_take(spk_stem[0], spk_stem[1], n);
+}
+
 static void web_frame(void)
 {
     static int32_t o[CTL * 2];
     uint32_t q, i;
     for (q = 0; q < 22u; q++) {
         mix_block(o, CTL);
+        mic_block(CTL);
         for (i = 0; i < CTL; i++) {
             uint32_t k = (ring_w++ % RING) * 2u;
             ring[k] = (float)o[2u * i] / 32768.0f;

@@ -28,7 +28,8 @@ Four tracks, a drum synth, a 64-step sequencer, generators that keep writing whi
 - **Sequencer.** 64 steps a track, chords of up to 4 notes, ratchets, accents, slides, chance, PLAY modes, a song arranger.
 - **Generators.** GEN writes every synth track's part on one KEY and chord PROGRESSION (SEQ > HARMONY): an acid bass, a voice-led line, a lead motif, evolving as they play. ACID GEN (TB-3PO), DRUM GEN (Grids maps, Euclid).
 - **Effects.** CLOUD granular send (built on Mutable Instruments' Clouds code), reverb, delay, punch-in effects.
-- **USB.** Shows up as **FM-1 KARMA**: a class-compliant audio interface (stereo, or six-channel STEMS: each track on its own plus the effects) and MIDI in and out. The sequencer can play out as MIDI (one channel a track) and follow a DAW's clock and play button.
+- **SAMPLE and VOCODER (3.2).** Record into the FM-1 over USB (a mic in your DAW, a loop, anything the computer plays), then play the take, slice it into a beat, or sing through a 12-band vocoder with a drone, chord or robot carrier.
+- **USB.** Shows up as **FM-1 KARMA**: a class-compliant audio interface (stereo, or eight-channel STEMS: each track on its own, the effects and what comes in), a USB speaker the FM-1 records from, and MIDI in and out. The sequencer can play out as MIDI (one channel a track) and follow a DAW's clock and play button.
 - **Two cores.** The FM-1's second processor core renders tracks alongside the first, balanced as they play, so dense patterns and heavy engines stay clean.
 - **Screens.** OP-1-inspired pixel art drawn for KARMA: every track has a character that reacts to the notes.
 - **Screen reader.** KARMA speaks its screen through Charles Vestal's [FM-1 Screen Reader](https://charlesvestal.github.io/fm1-reader/), with VoiceOver, NVDA, JAWS or TalkBack ([guide](GUIDE.md#screen-reader-31)).

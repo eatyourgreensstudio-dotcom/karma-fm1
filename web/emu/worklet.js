@@ -86,6 +86,7 @@ if (typeof registerProcessor === "function") {
       else if (m.type === "master") ex.web_master(m.value | 0);
       else if (m.type === "midi") ex.web_midi(m.data[0] | 0, m.data[1] | 0, m.data[2] | 0);
       else if (m.type === "visible") this.period = m.on ? 1 / 30 : 1 / 4;
+      else if (m.type === "mic") { this.mic = !!m.on; if (!this.mic) ex.web_mic(0); }
       else if (m.type === "demo") ex.web_demo();
       else if (m.type === "proj_get") {               // the project as the FM-1 saves it (the page keeps it)
         const p = ex.web_proj_get(), n = ex.web_proj_size();
@@ -147,6 +148,15 @@ if (typeof registerProcessor === "function") {
       if (!ex) return true;
       if (this.queue.length) this.input();
       const out = outputs[0], n = out[0].length;
+      const inp = inputs && inputs[0];
+      if (this.mic && inp && inp.length && ex.web_mic) {   // (KARMA 3.2) the mic, as USB audio into the FM-1
+        const l = inp[0], r = inp[1] || inp[0], b = new Int16Array(ex.memory.buffer, ex.web_mic_buf(), 2 * l.length);
+        for (let i = 0; i < l.length; i++) {
+          b[2 * i] = Math.max(-32768, Math.min(32767, Math.round(l[i] * 32767)));
+          b[2 * i + 1] = Math.max(-32768, Math.min(32767, Math.round(r[i] * 32767)));
+        }
+        ex.web_mic(l.length);
+      }
       const t0 = clock();
       ex.web_render(n);
       this.busy += clock() - t0;

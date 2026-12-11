@@ -742,7 +742,7 @@ Notes:
 
 ## 17. The sounds and the engines
 
-Each synth track keeps its own engine: **track 1** plays **ACID** or **JUNO**, **track 2** **ELEMENTS**, **track 3** **PLAITS**. The drum track plays the [kits](#kits).
+Each synth track keeps its own engine: **track 1** plays **ACID** or **JUNO**, **track 2** **ELEMENTS**, **track 3** **PLAITS**. Any of the three can also play **SAMPLE** (3.2): a sound you [record into the FM-1](#sample-record-into-the-fm-1-32). The drum track plays the [kits](#kits).
 
 ### The sound bank
 
@@ -779,6 +779,42 @@ Each engine's eight parameters are on **EDIT 1** (KNOB 1–4) and **EDIT 2** (KN
 BOW, BLOW and OMIN play one note at a time. ENV → FLT and LFO → FLT move BRIT.
 
 **PLAITS' models:** FOLD (wavefolder), SWARM (eight saws on grains), WAVE (wavetables), HARM (24 harmonics) and CHORD (a chord from one key), then Plaits' own: VA, VCF, PHDIS, FM, 6OP A, 6OP B, 6OP C (six-operator FM, three patch banks), GRAIN, TERRN, STRMC, CHIP, STRNG, MODAL, NOISE, SPECH, PARTC, KICK, SNARE, HIHAT. On CHORD the knobs show CHORD (OCT, 5TH, SUS4, MIN, MIN7, MIN9, MIN11, 6/9, MAJ9, MAJ7, MAJ), INVRT and SOUND. Most models play up to 4 voices; CHORD, MODAL and the drums 2; 6OP, STRMC, STRNG, SPECH and PARTC 1. ENV → FLT and LFO → FLT move TIMB, LFO → SHP moves MRPH.
+
+### SAMPLE: record into the FM-1 (3.2)
+
+The FM-1 has no microphone input, so the sound comes in **over USB**: the computer (or a phone with a USB-C cable) plays into the FM-1, and the FM-1 records it. A mic in your DAW, a loop, a vocal, anything the computer can play. See [The FM-1 hears too](#the-fm-1-hears-too-32) for the set-up.
+
+**Put SAMPLE on a track:** on track 1, 2 or 3 turn **PRESETS** past the factory sounds and the user presets to **TAKE**, **TAKE CHOPS**, **TAKE 8THS**, **TAKE REVERSED** or **TAKE DOWN** (the same engine, set up five ways).
+
+**Record a take:** with the computer playing into the FM-1, open the track's **EDIT** page (the input's waveform scrolls across the screen as it comes in) and press **REC**. Press **REC** again to stop. The take is:
+
+- **mono, 22 kHz, 8-bit, up to about 3 seconds**, one take shared by every SAMPLE track;
+- brought up to full level when it ends (a quiet mic plays as loud as a loud one);
+- **kept in memory only**: it is gone when the FM-1 is switched off, when you install a firmware, and when you change **USB AUDIO** (the FM-1 restarts). Record it into your DAW too if you want to keep it.
+
+**When REC starts** (EDIT 2, KNOB 4, **REC**): **NOW**; **BAR**, on the next bar line while the pattern plays (with the pattern stopped it starts with PLAY), and REC again ends it on a bar line, so the take is whole bars; **LEVEL**, as soon as it hears a sound.
+
+**Play it:** a key plays the take, **C4** at its own pitch. The keys, steps, ARP, chords and the generators play it like any sound.
+
+| Page | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
+| --- | --- | --- | --- | --- |
+| **SAMPLE** (EDIT 1) | **START** | **LENGTH** | **TUNE** ±24 semitones | **DIR**: FWD / REV |
+| **SAMPLE 2** (EDIT 2) | **SLICE**: OFF, 2, 4, 8, 16, AUTO | **MODE**: 1SHOT (to its end), GATE (while held), LOOP | **SENS** −5…+5 (AUTO's slices) | **REC**: NOW, BAR, LEVEL |
+
+**Slices:** SLICE cuts the take into 2, 4, 8 or 16 equal parts, or **AUTO**: where it hits (SENS: how easily a hit counts). The keys then pick the slice: C4 the first, C♯4 the second, and so on, round again past the last. Put the slices on steps and the take becomes a beat.
+
+### The VOCODER (3.2)
+
+A 12-band vocoder on a SAMPLE track: the **words** are your take (and the live USB input, for talking through it), the **carrier** is the synth that sings them. On a track playing SAMPLE, tap **EDIT** a third time: **VOCODER**.
+
+| KNOB | Does |
+| --- | --- |
+| 1 **CARR** (carrier) | **OFF**; **DRONE**, a minor chord in the KEY (SEQ → HARMONY), always sounding; **CHORD**, the track's keys and steps play a minor-7 chord instead of the take; **ROBOT**, one buzzing pulse on the KEY's root, the classic robot voice |
+| 2 **SHIFT** −4…+4 | moves the voice's formants: down sounds bigger, up smaller |
+| 3 **DRY** | how much of the take (and the mic) is heard under the vocoder; 0: only the vocoder |
+| 4 **MIX** | the vocoder's own level |
+
+The vocoder comes out of the SAMPLE track: its LEVEL, PAN, MUTE, effects sends and stem. Its settings belong to the FM-1, not to a project or a sound. It is the heaviest thing in KARMA: with very dense patterns, see [Troubleshooting](#troubleshooting).
 
 **Where they come from:** ACID is Charles Vestal's TB-303 voice from X0X (after Open303); JUNO is PatttF's Juno-106 voice from FM-106 (after ultramaster's KR-106); PLAITS and ELEMENTS are built on Émilie Gillet's open-source code for Mutable Instruments. KARMA is not affiliated with or endorsed by Mutable Instruments. Licences: [LICENSING.md](LICENSING.md).
 
@@ -1012,7 +1048,7 @@ On USB the FM-1 is also an audio input named **FM-1 KARMA** (the MIDI port has t
 
 - **MASTER** (default): the recording follows the MASTER knob, as the headphones do. Keep MASTER well up while you record.
 - **FULL**: a fixed level, as with MASTER all the way up (kept from clipping by the limiter); MASTER then only sets the headphones. Best for a computer input with no level control of its own.
-- **STEMS**: a six-channel interface at 44.1 kHz, each track on its own, for recording a whole jam into separate DAW tracks at once:
+- **STEMS**: an eight-channel interface at 44.1 kHz, each track on its own, for recording a whole jam into separate DAW tracks at once:
 
 | Input | Carries |
 | --- | --- |
@@ -1021,10 +1057,19 @@ On USB the FM-1 is also an audio input named **FM-1 KARMA** (the MIDI port has t
 | 3 | track 3 (mono) |
 | 4 | the drums (mono) |
 | 5–6 | the effects return (reverb, delay, CLOUD), stereo |
+| 7–8 | **IN L, IN R** (3.2): what the computer plays into the FM-1 (see below), to hear your mic come back |
 
 Each stem is the track's dry sound at its level (left and right summed; what it sends to the effects comes back on 5–6), before MASTER and the master effects, about 15 dB below full scale so a loud part never clips: bring it up in the DAW. STEMS starts at the next start of the FM-1 (the computer sees a different device). The USB console (USB SERIAL) is off while STEMS is on.
 
 Close the HOME menu with **OCT−** to keep the setting through power-off.
+
+### The FM-1 hears too (3.2)
+
+The FM-1 is also a USB **output** (a speaker) named **FM-1 KARMA**, 16-bit stereo, 44.1 kHz, in every USB AUDIO mode: what the computer plays into it comes out of the FM-1's speaker and headphones, and is what a [SAMPLE track](#sample-record-into-the-fm-1-32) records and the [VOCODER](#the-vocoder-32) takes as its words. It is not sent back to the computer's recording (no loop), except on STEMS 7–8.
+
+- **Any app:** choose **FM-1 KARMA** as the sound output (macOS: System Settings → Sound → Output).
+- **A mic in Ableton Live:** an aggregate device with your audio interface (for the mic) and FM-1 KARMA; put the mic on a track, monitor IN, and send that track's output to the FM-1's two outputs. If the FM-1 hears nothing after you changed the aggregate, open Preferences → Audio → **Output Config** and switch the FM-1's pair off and on again.
+- **A phone:** a phone that can play to a USB audio device (most with USB-C) should play into the FM-1 over a USB-C cable; not every phone has been tried. An iPhone with a Lightning port needs Apple's *Lightning to USB 3 Camera Adapter* (a plain Lightning cable only charges).
 
 The first time, the computer sees the FM-1 as a slightly different device (MIDI + audio) and sets it up again. On macOS 13–15, keep **USB SERIAL** OFF (the default) or the audio input may not show.
 
@@ -1187,6 +1232,8 @@ Save a backup with the editor first. Download M-VAVE's updater **M-UPGRADE** (m-
 | Nothing from the MIDI IN jack | try the other adapter type (A / B); check the channel (GLO → MIDI: CH1–CH4; MIDI 2: OTHER) and that GLO → MIDI 2 → IN is not CLOCK |
 | The USB audio input does not show | replug the FM-1; on a Mac keep USB SERIAL OFF and restart the FM-1; in Audacity: Transport → Rescan Audio Devices |
 | The USB recording is quiet | HOME menu → USB AUDIO = FULL, or MASTER up (STEMS are quiet on purpose: bring them up in the DAW) |
+| REC on a SAMPLE track records silence | the FM-1 must be the computer's (or the app's) sound **output**: the waveform on the EDIT page moves when it hears something. In Ableton after an aggregate change: Output Config, the FM-1's pair off and on |
+| The SAMPLE take is gone | a take lives in memory only: switching off, installing a firmware and changing USB AUDIO clear it |
 | *STOP THE SONG FIRST* / *STOP FIRST* | that change (new project, song edit, flash write) waits until the transport is stopped |
 | *EMPTY SECTION: REC* | the section you asked for has nothing in it: save a loop into it first (SAVE + key 5–8) |
 | Something else | [open an issue](../../issues): what you did, what you expected, what happened, and the version (HOME menu → SYSTEM → ABOUT) |
@@ -1283,6 +1330,8 @@ Save a backup with the editor first. Download M-VAVE's updater **M-UPGRADE** (m-
 | drum mutes | EDIT + a black key, then the sounds' keys |
 | lights, colours, USB audio level | hold HOME (menu) |
 | the version | hold HOME → SYSTEM → ABOUT |
+| record into the FM-1 | a track on SAMPLE (PRESETS → TAKE …), EDIT, REC (3.2) |
+| the vocoder | a SAMPLE track's EDIT, third page: VOCODER (3.2) |
 
 ---
 
