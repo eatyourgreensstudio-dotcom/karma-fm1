@@ -11,7 +11,9 @@ import mido
 FIELDS = ["ms", "halves", "late", "max_us", "last_us", "cpu_q8", "shed", "kills", "playing", "bpm",
           "core1", "c1_faults", "c1_timeouts", "c1_mask", "pk1", "pk2", "pk3", "pkd",
           "stems", "underruns", "overruns", "missed", "stalls", "nested", "t5_us", "worst_blk", "midi_rx", "t5_irqs", "t5_all", "flips0", "flips1", "flip_last1", "flip_reads1", "aw_rejected",
-          "rs_lo", "pk_lo", "adj_up", "adj_down", "repaid", "owe", "lost", "gap"]
+          "rs_lo", "pk_lo", "adj_up", "adj_down", "repaid", "owe", "lost", "gap", "bal",
+          "spk_pkts", "spk_frames", "spk_under", "spk_over", "spk_state", "spk_fill", "spk_step"]   # (3.2, from MANTRA 0.9.16)
+SPK = FIELDS[-7:]
 
 
 def port(names):
@@ -29,7 +31,10 @@ def stat(i, o):
             if m.type == "sysex" and len(m.data) > 4 and list(m.data[:4]) == [0x7D, 0x46, 0x4C, 90]:
                 b = list(m.data[4:])
                 vals = [sum(b[k + j] << (7 * j) for j in range(5)) for k in range(0, len(b) - 4, 5)]
-                return dict(zip(FIELDS, vals))
+                d = dict(zip(FIELDS[:-len(SPK)], vals))
+                if len(vals) >= len(FIELDS[:-len(SPK)]) + len(SPK) - 1:   # (3.2) the USB output's 7 words come last:
+                    d.update(zip(SPK, vals[-len(SPK):]))                   # read them from the end, whatever came before
+                return d
         time.sleep(0.005)
     return None
 
@@ -64,6 +69,15 @@ def t5(s, prev):
     return f" t5_tick_us={us / n:.1f} t5_cpu0={us / (ms * 10.0):.1f}%" if n and ms > 0 else ""
 
 
+def spk(s, prev):                    # (MANTRA 0.9.16) the USB audio output: the computer playing into the FM-1
+    if "spk_pkts" not in s or "spk_pkts" not in prev:
+        return ""
+    d = lambda k: (s[k] - prev[k]) & 0xFFFFFFFF
+    st = s["spk_state"]
+    return (f" IN: alt={st & 1} go={(st >> 1) & 1} pkts+={d('spk_pkts')} frames+={d('spk_frames')} "
+            f"under+={d('spk_under')} over+={d('spk_over')} fill={s['spk_fill']} step={s['spk_step']}")
+
+
 def main():
     secs = float(sys.argv[1]) if len(sys.argv) > 1 else 60.0
     i = mido.open_input(port(mido.get_input_names()))
@@ -80,7 +94,7 @@ def main():
                   f"late+={d('late')} cut+={d('shed')} last_us={s['last_us']} max_us={s['max_us']} worst_blk={s['worst_blk']} "
                   f"core1={'on' if s['core1'] & 1 else 'OFF'}{' BARRED' if s['core1'] & 2 else ''} mask={s['c1_mask']} "
                   f"pk={s['pk1']},{s['pk2']},{s['pk3']},{s['pkd']} stems={s['stems']} usb_under+={d('underruns')} "
-                  f"usb_over+={d('overruns')} usb_missed+={d('missed')} t5_nested_us={s['t5_us']}{t5(s, prev)}{ring(s, prev)}{flips(s)}", flush=True)
+                  f"usb_over+={d('overruns')} usb_missed+={d('missed')} t5_nested_us={s['t5_us']}{t5(s, prev)}{ring(s, prev)}{flips(s)}{spk(s, prev)}", flush=True)
         prev = s or prev
         time.sleep(max(0.0, 1.0 - 0.05))
 

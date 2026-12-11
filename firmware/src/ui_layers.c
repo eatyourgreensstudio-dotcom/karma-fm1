@@ -322,6 +322,26 @@ static void tap_tempo(void)
     }
 }
 
+/* (3.2) GLO's mixer: a drum sound's live mute (seq.c drum_mute), said on the top line */
+static void mix_drum_mute(uint32_t l)
+{
+    char b[20];
+    l &= 15u;
+    drum_mute ^= (uint16_t)(1u << l);
+    str_cpy(b, LANE_NAME[l], sizeof b);
+    str_cpy(b + str_len(b), (drum_mute >> l) & 1u ? " OFF" : " ON", sizeof b - str_len(b));
+    ui_message(b);
+}
+/* (3.2) GLO + F#3: a tap COWBELL's mute, held MIX_F3_HOLD_MS MIDI LEARN (it was F#3's tap since 2.6) */
+#define MIX_F3_HOLD_MS 800u
+static uint32_t mix_f3_t;                               /* fm1_ms | 1 F#3 went down, 0: none (or MIDI LEARN done) */
+static void mix_f3_poll(void)                           /* once a frame (layers_input) */
+{
+    if (mix_f3_t && fm1_ms - mix_f3_t >= MIX_F3_HOLD_MS) {
+        ml_toggle();
+        mix_f3_t = 0;                                   /* (its release: nothing more) */
+    }
+}
 /* a key of the layers the UI runs (seq.c lk_q): SEQ steps, SEL key, GLO mix */
 static void layer_key(uint32_t layer, uint32_t k, uint32_t down)
 {
@@ -329,6 +349,12 @@ static void layer_key(uint32_t layer, uint32_t k, uint32_t down)
     if (layer >= LY_COUNT)
         return;                                         /* (KB_GRID: the DRUMS grid page's, ui_studio.c) */
     if (!down) {
+        if (layer == LY_MIX && k == 1u && mix_f3_t) {   /* (3.2) GLO + F#3 let go: a tap mutes COWBELL; held 0.8 s
+                                                         * (MIDI LEARN, as 2.6's tap) already toggled */
+            if (fm1_ms - mix_f3_t < MIX_F3_HOLD_MS)
+                mix_drum_mute(15u);
+            mix_f3_t = 0;
+        }
         if (w >= 0) {
             ui.step_held &= (uint16_t)~(1u << w);
             if (layer == LY_STEP)
@@ -418,8 +444,12 @@ static void layer_key(uint32_t layer, uint32_t k, uint32_t down)
         return;
     }
     case LY_MIX:
-        if (k == 1u) {                                      /* (2.6) the black key F#3: MIDI LEARN on / off */
-            ml_toggle();
+        if (k == 1u) {                                      /* (3.2) the black key F#3: COWBELL's mute on a tap, MIDI
+                                                         * LEARN (2.6's tap) held 0.8 s (mix_f3_poll) */
+            mix_f3_t = fm1_ms | 1u;
+        } else if ((w < 0 && mix_black_lane(k) >= 0) || (w >= MIX_W0 && w < MIX_W0 + 5)) {   /* (3.2) the other black
+                                                         * keys, white 11..15: a drum sound's live mute */
+            mix_drum_mute(w < 0 ? (uint32_t)mix_black_lane(k) : (uint32_t)w);
         } else if (w >= 0 && w < 4) {
             trk[w].p[P_MUTE] = (int16_t)!trk[w].p[P_MUTE];
         } else if (w >= 4 && w < 8) {
@@ -938,6 +968,16 @@ static void layer_screen_draw(void)
     case LY_MIX: {                                      /* mute 1..4, solo 1..4, fill / fill bar, tap */
         col = C_WHITE;
         str_cpy(sub, "mute  solo  fill  tap", sizeof sub);
+        if (drum_mute & 0x3FFu) {                       /* (3.2) the black keys' drum mutes: which are off (11..15
+                                                         * show on their tiles) */
+            uint32_t q;
+            str_cpy(sub, "off:", sizeof sub);
+            for (q = 0; q < 10u; q++)
+                if (((drum_mute >> q) & 1u) && str_len(sub) + 7u < sizeof sub) {
+                    str_cpy(sub + str_len(sub), " ", sizeof sub - str_len(sub));
+                    str_cpy(sub + str_len(sub), LANE_SHORT[q], sizeof sub - str_len(sub));
+                }
+        }
         for (i = 0; i < 4u; i++) {
             int m = trk[i].p[P_MUTE] != 0, so = (song.solo >> i) & 1u;
             str_cpy(tl[i].lab, "mute 1", 8);
@@ -960,8 +1000,12 @@ static void layer_screen_draw(void)
         fmt_int(tl[15].lab, song.g[G_BPM]);
         tl[15].bg = song.playing && clk_pos < BEAT_U / 4u ? C_WHITE : TE_G2;
         tl[15].fg = tl[15].bg == C_WHITE ? C_BLACK : C_WHITE;
-        str_cpy(tl[14].lab, "tap>", 8);
-        tl[14].bg = C_BLACK;
+        for (i = MIX_W0; i < MIX_W0 + 5u; i++) {        /* (3.2) white 11..15: drum sounds 11..15, red when off */
+            uint32_t off = (drum_mute >> i) & 1u;
+            str_cpy(tl[i].lab, off ? "off" : LANE_SHORT[i], 8);
+            tl[i].bg = off ? TE_RED : TE_G1;
+            tl[i].fg = off ? C_WHITE : TE_G4;
+        }
         for (i = 0; i < 4u; i++) {
             uint32_t lv = trk_level(i);
             static const char *const L[4] = {"1", "2", "3", "4"};

@@ -1037,7 +1037,7 @@ static void op_fx_scene(const int32_t ratio[4])
 static void op_mix_draw(const char *const val[4], const int32_t ratio[4], uint32_t flags)
 {
     static const char *const LAB[4] = {"SYN1", "SYN2", "SYN3", "DRUM"};
-    static const char KEYS[17] = "MMMMSSSSFB     T";
+    static const char KEYS[17] = "MMMMSSSSFBTCRSGT";   /* (3.2: 11..15 the drum sounds HI TOM CRASH RIDE SHAKER CONGA) */
     static uint32_t head, scene, keys, knobs, bar;
     static uint8_t side;
     const uint8_t *mx = op_mx, *hop = op_hop;
@@ -1085,7 +1085,7 @@ static void op_mix_draw(const char *const val[4], const int32_t ratio[4], uint32
         op_k = 3;
         cv_blit(0, OP_BODY_Y);
     }
-    sig = flags + song.solo * 16u;
+    sig = flags + song.solo * 16u + (uint32_t)drum_mute * 2654435761u;
     for (i = 0; i < NTRK; i++)
         sig = sig * 2u + (trk[i].p[P_MUTE] != 0);
     if (ui.force || sig != keys) {                      /* the 16 white keys */
@@ -1093,17 +1093,27 @@ static void op_mix_draw(const char *const val[4], const int32_t ratio[4], uint32
         cv_begin(240, 36, C_BLACK);
         for (i = 0; i < 16u; i++) {
             int32_t x = 4 + (int32_t)i * 14 + (int32_t)(i / 4u) * 2;
+            uint32_t dr = i >= MIX_W0 && i < MIX_W0 + 5u;   /* (3.2) a drum sound's mute */
             uint32_t on = i < 4u ? trk[i].p[P_MUTE] != 0 : i < 8u ? (song.solo >> (i - 4u)) & 1u : i == 8u ? flags & 1u :
-                          i == 9u ? (flags >> 1) & 1u : i == 15u ? (flags >> 3) & 1u : 0u;
-            uint16_t c = i < 4u ? TE_COL[i] : i < 8u ? TE_MID[i - 4u] : KEYS[i] == ' ' ? OP_PUR_D : TE_G4;
+                          i == 9u ? (flags >> 1) & 1u : i == 15u ? (flags >> 3) & 1u : dr ? (drum_mute >> i) & 1u : 0u;
+            uint16_t c = i < 4u ? TE_COL[i] : i < 8u ? TE_MID[i - 4u] : dr ? TE_COL[3] : KEYS[i] == ' ' ? OP_PUR_D : TE_G4;
             char ch[2] = {KEYS[i], 0};
             if (on)
-                cv_rect(x, 4, 12, 22, i < 4u ? TE_RED : C_WHITE);
+                cv_rect(x, 4, 12, 22, i < 4u || dr ? TE_RED : C_WHITE);
             else
                 op_box(x, 4, 12, 22, c);
             if (i == 9u && (flags & 4u))
                 cv_rect(x, 4, 12, 2, C_WHITE);
             cv_text(x + 2, 7, &FONT_S, ch, on ? C_BLACK : c);
+        }
+        for (i = 0; i < 11u; i++) {                     /* (3.2) the black keys under them: drum sounds 1..10 and
+                                                         * COWBELL (F#3), red: off */
+            uint32_t l = i < 10u ? i : 15u, kk = i < 10u ? MIX_BLACK[i] : 1u;
+            int32_t w = punch_key(kk - 1u), x = 4 + w * 14 + (w / 4) * 2 + 9;
+            if ((drum_mute >> l) & 1u)
+                cv_rect(x, 28, 8, 6, TE_RED);
+            else
+                op_box(x, 28, 8, 6, TE_DIM[3]);
         }
         cv_blit(0, OP_BODY_Y + 96);
     }

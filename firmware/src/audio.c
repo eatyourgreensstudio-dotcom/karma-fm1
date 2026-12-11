@@ -42,11 +42,24 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
 {
     uint32_t i;
     mix_block(out, n);
+#if FELUCCA_UAC_SPK
+    if (fx_stems)
+        spk_mix(out, n);                                /* (3.2) STEMS: first, its IN L R stems for the tap below */
+#endif
 #if FELUCCA_UAC
     if (fx_stems)
-        uac_tap6(n);                                    /* menu USB AUDIO = STEMS: 6 channels (fx.c stem_buf) */
+        uac_tap6(n);                                    /* menu USB AUDIO = STEMS: 6 channels + IN L R (fx.c stem_buf) */
     else
         uac_tap(usb_full_now ? usb_out : out, n);       /* the USB audio input: the master output, or at full level */
+#endif
+#if FELUCCA_UAC_SPK
+    if (!fx_stems)
+        spk_mix(out, n);                                /* (3.2) the USB audio output: what the computer plays, after the
+                                                         * input's tap (no loop back into a DAW) */
+#if KARMA_SMP
+    smp_rec_block(spk_stem[0], spk_stem[1], n);         /* (3.2) SAMPLE's take: the input, as it records */
+    voc_mic_take(spk_stem[0], spk_stem[1], n);          /* (3.2) the VOCODER's words: the mic, next block */
+#endif
 #endif
     for (i = 0; i < n; i++) {
         if (i & 1u)
@@ -91,6 +104,9 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
         }
 #if FELUCCA_UAC
         uac_render_start();
+#if FELUCCA_UAC_SPK
+        spk_render_start();
+#endif
         usb_full_now = (uint8_t)(usb_full && uac.feed);  /* menu USB AUDIO = FULL, while the computer records */
         fx_stems = (uint8_t)(usb_stems && uac.feed);    /* menu USB AUDIO = STEMS, while the computer records */
 #endif

@@ -28,6 +28,9 @@ static inline int32_t soft_knee(int32_t y, int32_t k)   /* linear up to k, then 
 #include "eng_acid.c"           /* ACID: X0X's TB-303 (Charles Vestal, GPL-3.0; Open303, MIT) */
 #include "eng_juno.c"           /* JUNO: FM-106's Juno-106 voice (PatttF, GPL-3.0; after ultramaster KR-106) */
 #include "eng_prism.c"          /* PRISM: models of Plaits (Emilie Gillet, MIT), fixed point: prism_dsp.c */
+#if KARMA_SMP
+#include "eng_smp.c"            /* (3.2) SAMPLE: the take recorded from the USB input (from MANTRA 0.9.21) */
+#endif
 
 static void gone_note_on(track_t *t, voice_t *v) { (void)t; (void)v; }
 static void gone_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
@@ -94,7 +97,10 @@ static void *eng_arena_of(const track_t *t, uint32_t eng)
 #include "eng_slice.c"
 #endif
 
-static const engine_t *const ENGINES[NENGINES] = {&ENG_GONE, &ENG_GONE, &ENG_GONE, &ENG_GONE, &ENG_GONE,
+#if !KARMA_SMP
+#define ENG_SMP ENG_GONE
+#endif
+static const engine_t *const ENGINES[NENGINES] = {&ENG_GONE, &ENG_GONE, &ENG_GONE, &ENG_GONE, &ENG_SMP,   /* 4: SAMPLE (3.2) */
                                                     &ENG_GONE, &ENG_GONE, &ENG_GONE, &ENG_GONE,
                                                     &ENG_GONE,   /* 9: FM6 was here */
                                                     &ENG_GONE, &ENG_GONE,   /* PHYS, NOISE were here */
@@ -107,6 +113,8 @@ static const engine_t *const ENGINES[NENGINES] = {&ENG_GONE, &ENG_GONE, &ENG_GON
 static int eng_allowed(const track_t *t, uint32_t e)
 {
     uint32_t p = (uint32_t)(t - trk);
+    if (KARMA_SMP && e == ENGI_SMP)
+        return p < NPART;                       /* (3.2) SAMPLE: any synth track */
     return p == 0u ? (e == ENGI_ACID || e == ENGI_JUNO) : p == 1u ? e == ENGI_ELEM : p == 2u ? e == ENGI_PRISM : 0;
 }
 static uint32_t eng_default(const track_t *t)        /* the engine a track falls back to */

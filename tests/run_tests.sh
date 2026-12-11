@@ -125,8 +125,14 @@ $CC -DT_CDC=0 -DHALF_FRAMES=$HALF -o "$OUT/uac_test_nocdc" tests/uac_test.c $PLX
 run "USB audio input: descriptors (without CDC), ring and packets" "$OUT/uac_test_nocdc"
 $CC -DT_CDC=2 -DHALF_FRAMES=$HALF -o "$OUT/uac_test_seroff" tests/uac_test.c $PLX -lm
 run "USB audio input: descriptors (CDC built in, menu USB SERIAL OFF), ring and packets" "$OUT/uac_test_seroff"
+$CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/smp_test" tests/smp_test.c $PLX -lm
+run "SAMPLE: records the USB input, plays the take, slices it (3.2, from MANTRA 0.9.21)" "$OUT/smp_test"
+$CC -O2 -w -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/voc_test" tests/voc_test.c $PLX -lm
+run "VOCODER: the SAMPLE track's words shape a carrier (3.2, from MANTRA 0.9.25)" "$OUT/voc_test"
+$CC -DHALF_FRAMES=$HALF -o "$OUT/spk_test" tests/spk_test.c $PLX -lm
+run "USB audio OUTPUT (the computer plays into the FM-1): the ring, the rate loop, 60 s at 3 clocks (3.2)" "$OUT/spk_test"
 $CC -DHALF_FRAMES=$HALF -o "$OUT/uac_stems_test" tests/uac_stems_test.c $PLX -lm
-run "USB STEMS: 6 channels, descriptors, ring and packets (KARMA 3.0)" "$OUT/uac_stems_test"
+run "USB STEMS: 6 channels + IN L R, descriptors, ring and packets (KARMA 3.0, 3.2)" "$OUT/uac_stems_test"
 run "USB SERIAL OFF: the descriptors of a build without CDC, byte for byte" \
     sh -c "[ \"\$(UAC_DUMP=1 '$OUT/uac_test_seroff' | tail -n 2)\" = \"\$(UAC_DUMP=1 '$OUT/uac_test_nocdc' | tail -n 2)\" ] && echo same"
 uac_in_app() { ${CC%% *} -E -Ibuild/gen -Ifirmware/hal -Ifirmware/src firmware/src/felucca.c 2>/dev/null | grep -q uac_service; }

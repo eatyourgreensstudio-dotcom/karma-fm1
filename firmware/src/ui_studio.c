@@ -487,6 +487,9 @@ static void pads_tick(void)                             /* once a frame: the hit
     cloud_ui_sync();
     acid_gen_sync();
     gen_ui_sync();
+#if KARMA_SMP
+    smp_poll(!is_drum(TSEL) && TSEL->engine == ENGI_SMP ? TSEL : 0);                                         /* (3.2) SAMPLE: a take ended: its AUTO slices (eng_smp.c) */
+#endif
     play_ui_sync();
     hex_ui_sync();
     for (i = 0; i < DRUM_LANES; i++) {

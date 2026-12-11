@@ -997,6 +997,15 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
 #else
         ed_bk_u32(100000u);
 #endif
+#if FELUCCA_UAC_SPK
+        ed_bk_u32(spk.pkts);                                /* (3.2) the USB audio output: packets, frames, */
+        ed_bk_u32(spk.frames);                              /* underruns, overruns, alt | go << 1, the fill, the step */
+        ed_bk_u32(spk.underruns);
+        ed_bk_u32(spk.overruns);
+        ed_bk_u32((uint32_t)spk.alt | (uint32_t)spk.go << 1);
+        ed_bk_u32(spk.w - spk.r);
+        ed_bk_u32(spk.step);
+#endif
         break;
     case ED_PROF:                                          /* (3.1.3) mix_block's parts (fx.c PF_*): the blocks, then each part's
                                                             * us summed and its worst block's, since the last read (then 0),

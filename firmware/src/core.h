@@ -30,6 +30,10 @@ enum { V_POLY, V_MONO, V_LEGATO, V_UNISON };   /* P_VOICE */
 #define ENGI_ACID (14u + FELUCCA_SLICE)    /* ACID (X0X's TB-303: eng_acid.c) */
 #define ENGI_JUNO (15u + FELUCCA_SLICE)    /* JUNO (FM-106's Juno-106 voice: eng_juno.c) */
 #define ENGI_FM6 9u              /* the FM6 engine's index (eng_fm6.c, the stores: append-only) */
+#define ENGI_SMP 4u              /* (3.2) SAMPLE: the take recorded from the USB input (eng_smp.c), in SAMPLE's old number */
+#ifndef KARMA_SMP
+#define KARMA_SMP 1              /* (3.2, from MANTRA 0.9.21) the sampler: the DELAY's buffer 8-bit to give it its memory */
+#endif
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
 #define NELEM(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -116,6 +120,7 @@ enum {                          /* global parameters */
     G_KNOBS,                                /* GLO > MIDI 3: CC 70-77 the EDIT knobs, or the GM map (a setting of the FM-1) */
     G_GKROOT, G_GKMODE, G_GKPROG, G_GKBARS, /* SEQ > HARMONY (gen_seq.c): KEY MODE as track 1's ROOT SCL (ui_studio.c gen_ui_sync), */
                                             /* PROG BARS the FM-1's, not in a project */
+    G_VCAR, G_VSHIFT, G_VDRY, G_VMIX,       /* (3.2) EDIT > VOCODER on a SAMPLE track (vocoder.c): settings of the FM-1 */
     G_COUNT
 };
 

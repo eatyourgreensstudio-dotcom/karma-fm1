@@ -3,8 +3,10 @@
 # Rewritten by BUDGET_UPDATE=1.
 # KARMA 3.1.5 (reviewed 2026-11-15): drums_mix -55 % (the HEX voices on CPU1 again, the effects on CPU0);
 # fm1_alnk0_irq -69 % (3.1.3: the overload guard, voice.c shed_voice, kept out of line: once a half at most).
+# KARMA 3.2 (reviewed 2026-12-08): fm1_alnk0_irq 83 -> 92: three calls a block (usb.c spk_mix in STEMS or not,
+# eng_smp.c smp_rec_block), their loops kept out of line (noinline): the USB audio output and SAMPLE's recorder.
 slicer_track 832
 drums_mix 4221
 juno_render 444
 juno_post 151
-fm1_alnk0_irq 83
+fm1_alnk0_irq 92

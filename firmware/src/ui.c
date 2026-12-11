@@ -504,6 +504,11 @@ static const struct { uint8_t kind, e; const char *name; } BANK[] = {   /* the P
     {BK_FX, ENGI_PRISM, "NOISE TONE"}, {BK_FX, ENGI_PRISM, "SPEECH"}, {BK_FX, ENGI_PRISM, "ROBOT WORDS"},
     {BK_FX, ENGI_PRISM, "PARTICLES"}, {BK_FX, ENGI_PRISM, "DROPLETS"}, {BK_FX, ENGI_PRISM, "PL KICK"},
     {BK_FX, ENGI_PRISM, "PL SNARE"}, {BK_FX, ENGI_PRISM, "PL HIHAT"},
+#if KARMA_SMP
+    /* SAMPLE (3.2, any synth track): the take recorded from the USB input */
+    {BK_FX, ENGI_SMP, "TAKE"}, {BK_FX, ENGI_SMP, "TAKE CHOPS"}, {BK_FX, ENGI_SMP, "TAKE 8THS"},
+    {BK_FX, ENGI_SMP, "TAKE REVERSED"}, {BK_FX, ENGI_SMP, "TAKE DOWN"},
+#endif
 };
 #define NBANK (sizeof BANK / sizeof BANK[0])
 static uint8_t bank_pi[NBANK];                       /* the preset index of each entry in its engine */
@@ -676,7 +681,7 @@ static void track_select(uint32_t i)
 
 /* ------------------------------------------------------- MIDI LEARN --- */
 /* MIDI LEARN (SLOOP 2.6, after Felucca 1.5 by Leo Kuroshita, Discussion #170; the map: seq.c ml_tab). GLO held +
- * the black key F#3 turns it on and off. On: a knob turned on a track's page (the sound's pages, HOME, TRACKS' LEVEL
+ * the black key F#3 held 0.8 s (3.2; a tap mutes COWBELL) turns it on and off. On: a knob turned on a track's page (the sound's pages, HOME, TRACKS' LEVEL
  * and PAN) picks its parameter on the selected track as it edits it; the next CC that comes (any channel IN hears) is
  * set to it, and stays until something else is learned on it or HOME > SYSTEM > LEARN CLEAR. Then turn the next knob.
  * One CC sets one parameter, a parameter has one CC: learning one again replaces both. The settings keep the map */
@@ -720,7 +725,7 @@ static int ml_clear_all(void)                    /* HOME > SYSTEM > LEARN CLEAR;
         settings_later = 1;                      /* (saved when quiet) */
     return n != 0u;
 }
-static void ml_toggle(void)                      /* GLO + F#3 */
+static void ml_toggle(void)                      /* GLO + F#3 held 0.8 s (3.2; a tap: COWBELL's mute) */
 {
     mlu.on = (uint8_t)!mlu.on;
     mlu.pick = 0;

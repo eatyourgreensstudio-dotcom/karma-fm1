@@ -287,17 +287,26 @@ def check(img, syms, dis, rt):
         errors.append(f"_start is not at {APP_XIP:#x}")
     if img[:4] != bytes.fromhex("04818000"):
         errors.append(f"image starts with {img[:4].hex()}, not the entry stub")
-    rt_calls, fn = [], ""
+    rt_calls, fn, prev = [], "", ""
     for ln in rt.splitlines():      # (KARMA_DUAL_CORE: CPU1's worker calls its jobs in XIP; no job runs while the
         mf = re.match(r"^([A-Za-z_][A-Za-z0-9_.]*):$", ln)   # flash is written: audio_worker.h)
+        prev, last = ln, prev
         if mf:
             fn = mf.group(1)
+        elif (fn in ("voc_hot", "voc_bands") and re.search(r"\bcall r\d+\s*$", ln)
+              and re.search(r":\s+3f [ef]5\s+<unknown instruction>", last)):
+            continue                # (3.2, 2026-12-11) not a call: the second half of a 4-byte FPU instruction (3f e5 ..
+                                    # / 3f f5 ..), which objdump does not know and decodes as two; the vocoder has no
+                                    # function pointers, and a direct call into XIP would not link (relocation truncated)
         elif re.search(r"\bcall\b", ln) and fn not in ("audio_worker_loop", "fm1_core1_main"):
             mt = re.search(r"call -?\d+ <([A-Za-z_][\w.]*)[^:>]*: ([0-9a-f]+) >", ln)
             if fn == "fm1_timer5_irq" and re.search(r"\bcall r\d+\s*$", ln):
                 continue            # (its two 2 kHz polls in XIP, through pointers: main.c t5_usb_poll)
             if mt and int(mt.group(2), 16) < 0x02000000:
                 continue            # (3.1.5) RAM code calling RAM code (TIMER5's hot path, FM1_HOT)
+            mr = re.match(r"^\s*([0-9a-f]+):.*\bcall (-?\d+)\s*$", ln)
+            if not mt and mr and int(mr.group(1), 16) + int(mr.group(2)) + 4 < 0x02000000:
+                continue            # (3.2, from MANTRA 0.9.18) the same, the target not named by objdump: address + offset + 4
             if mt and (fn, mt.group(1)) in (("fm1_timer5_irq", "usb_poll"), ("fm1_timer5_irq", "uart_midi_poll"),
                                            ("isr_timer5", "fm1_timer5_irq")):
                 continue            # (TIMER5 never runs while the flash is written: fm1_flash.h turns the interrupts off)

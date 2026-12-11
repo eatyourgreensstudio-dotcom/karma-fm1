@@ -593,6 +593,168 @@ static void vu_meter(int32_t x0, const char *ch, int32_t amp, int lamp)
     cv_line(cx + ((icos(a) * 28) >> 15), py + ((isin(a) * 28) >> 15), cx + ((icos(a) * 74) >> 15), py + ((isin(a) * 74) >> 15), C_WHITE);
     cv_line(cx + 1 + ((icos(a) * 28) >> 15), py + ((isin(a) * 28) >> 15), cx + 1 + ((icos(a) * 74) >> 15), py + ((isin(a) * 74) >> 15), C_WHITE);
 }
+
+#if KARMA_SMP
+/* ---- (KARMA 3.2) SAMPLE's EDIT pages: the tape deck (HOME's reels, small) over a strip that shows the sound:
+ * while REC records, the take being written, left to right across the memory (red); a take playing, the take with
+ * its slices and the playhead; the USB input streaming, its waveform as it comes in (usb.c spk_wave); else the
+ * take, or a flat line. Canvas rows 0..131 (OP_BODY_Y .. OP_KNOB_Y - 1); the names on top as every synth page */
+#define SMPV_COLS 116u                                  /* 2 px columns across 232 px */
+#define SMPV_Y0 76
+#define SMPV_H 38
+#define SMPV_RED RGB(232, 58, 48)
+static uint8_t smpv_col[SMPV_COLS];                     /* the take's peak per column, 0..127 */
+static uint32_t smpv_key, smpv_done;                    /* for which take (takes, len, scale), columns done */
+static uint32_t smpv_ang;                               /* the reels' turn, 1024 a turn */
+static uint32_t smpv_peak;                              /* the input's level, held a little */
+static void smpv_cols(uint32_t scale)                   /* the take's columns over `scale` samples (the take, or the memory) */
+{
+    uint32_t len = smp.len, key = smp.takes * 2654435761u ^ scale * 40503u ^ (uint32_t)smp_gain * 69069u, c;
+    if (key != smpv_key)
+        smpv_key = key, smpv_done = 0;
+    for (c = smpv_done; c < SMPV_COLS; c++) {
+        uint32_t a = (uint32_t)((uint64_t)scale * c / SMPV_COLS), b = (uint32_t)((uint64_t)scale * (c + 1u) / SMPV_COLS), i, m = 0;
+        if (b > len)
+            break;                                      /* (not written yet: next frame) */
+        for (i = a; i < b; i += 4u) {                   /* (every 4th sample: the peak is close enough) */
+            int32_t x = smp_at(i);
+            uint32_t ax = (uint32_t)(x < 0 ? -x : x);
+            m = ax > m ? ax : m;
+        }
+        m = (m * (uint32_t)smp_gain) >> 12;             /* (3.2) as it plays: the take's level */
+        smpv_col[c] = (uint8_t)(m > 32767u ? 127u : m >> 8);
+    }
+    smpv_done = c;
+}
+static void smpv_secs(char *b, uint32_t n)               /* samples -> "2.3 S" */
+{
+    uint32_t k, d = n * 10u / SMP_FS;
+    fmt_int(b, (int32_t)(d / 10u));
+    k = str_len(b);
+    b[k] = '.', b[k + 1u] = (char)('0' + d % 10u), b[k + 2u] = ' ', b[k + 3u] = 'S', b[k + 4u] = 0;
+}
+static void smpv_bar(uint32_t c, uint32_t amp, uint16_t col)   /* one column, amp 0..127, both ways from the middle */
+{
+    int32_t h = (int32_t)(amp * (SMPV_H / 2 - 2) / 127u), cy = SMPV_Y0 + SMPV_H / 2;
+    cv_rect(4 + (int32_t)c * 2, cy - h, 2, 2 * h + 1, col);
+}
+static void op_smp_scene(track_t *t)
+{
+    uint32_t i, c, len = smp.len, ns = smp_nslices(t), rec = smp.on, play = 0, pos = 0, slice = 0, sliced = 0, live = 0, pk = 0;
+    int32_t prog, pack[2], s, sp;
+    char b[20];
+    for (i = 0; i < NVOICE; i++) {                      /* the voice playing the take (the last one found) */
+        const voice_t *v = &t->v[i];
+        if (v->active && v->s[3])
+            play = 1, pos = v->ph[0], slice = (uint32_t)v->s[6], sliced = v->s[5] != 0;
+    }
+#if FELUCCA_UAC_SPK
+    pk = spk_peak_take();
+    live = spk.go;
+#endif
+    smpv_peak = pk > smpv_peak ? pk : smpv_peak - smpv_peak / 8u;
+    op_names(t);
+    /* the status, under the names */
+    if (smp.arm) {                                      /* (3.2) REC armed: the next bar, or a sound */
+        if ((ui.frame / 8u) & 1u)
+            op_box(4, 16, 7, 7, SMPV_RED);              /* the lamp's outline blinks */
+        cv_text(14, 15, &FONT_S, smp.arm == SMP_REC_BAR ? (song.playing ? "ARMED: THE NEXT BAR" : "ARMED: PRESS PLAY")
+                                                        : "ARMED: WAITING FOR SOUND", SMPV_RED);
+    } else if (rec) {
+        if ((ui.frame / 8u) & 1u)
+            cv_rect(4, 16, 7, 7, SMPV_RED);             /* the lamp blinks */
+        smpv_secs(b, len);
+        cv_text(cv_text(14, 15, &FONT_S, "REC ", SMPV_RED) + 4, 15, &FONT_S, b, SMPV_RED);
+        if (smp.bar)
+            cv_text(240 - 4 - text_w(&FONT_S, smp.out ? "TO THE BAR" : "BARS"), 15, &FONT_S, smp.out ? "TO THE BAR" : "BARS",
+                    SMPV_RED);
+    } else if (len >= 64u) {
+        smpv_secs(b, len);
+        cv_text(cv_text(4, 15, &FONT_S, "TAKE ", TE_G4) + 4, 15, &FONT_S, b, TE_G4);
+        if (ns) {
+            str_cpy(b, clamp(t->p[P_E4], 0, SMP_SL_AUTO) == SMP_SL_AUTO ? "AUTO " : "SLICES ", sizeof b);
+            fmt_int(b + str_len(b), (int32_t)ns);
+            cv_text(240 - 4 - text_w(&FONT_S, b), 15, &FONT_S, b, TE_COL[0]);
+        }
+    } else {
+        cv_text(4, 15, &FONT_S, live ? "NO TAKE: REC RECORDS THE INPUT" : "NO TAKE: PLAY INTO THE FM-1 (USB)", TE_G3);
+    }
+    /* the reels: they turn while it records (fast) or plays; the tape goes from the left one to the right one */
+    prog = rec ? (int32_t)(len * 1000u / SMP_N) : play && len ? (int32_t)((uint64_t)pos * 1000u / len) : len ? 1000 : 0;
+    smpv_ang += rec ? 40u : play ? 22u : live ? 3u : 0u;
+    pack[0] = 19 - prog * 10 / 1000, pack[1] = 9 + prog * 10 / 1000;
+    for (s = 0; s < 2; s++) {
+        int32_t cx = s ? 178 : 62, cy = 48;
+        op_ell(cx, cy, 21, 21, OP_PUR);                 /* (as HOME's: the rim and the hub doubled) */
+        op_ell(cx, cy, 20, 20, OP_PUR);
+        op_ell(cx, cy, pack[s], pack[s], TE_COL[3]);
+        op_ell(cx, cy, 5, 5, OP_PUR);
+        op_ell(cx, cy, 4, 4, OP_PUR);
+        for (sp = 0; sp < 3; sp++) {
+            uint32_t an = (smpv_ang + (uint32_t)sp * 341u) & 1023u;
+            vis_thick(cx + ((icos(an) * 6) >> 15), cy + ((isin(an) * 6) >> 15), cx + ((icos(an) * 18) >> 15),
+                      cy + ((isin(an) * 18) >> 15), OP_PUR);
+        }
+    }
+    cv_line(44, 58, 106, 65, TE_COL[3]);                /* the tape, past the head */
+    cv_line(106, 65, 134, 65, TE_COL[3]);
+    cv_line(134, 65, 196, 58, TE_COL[3]);
+    cv_rect(106, 58, 28, 11, C_BLACK);
+    op_box(106, 58, 28, 11, rec ? SMPV_RED : OP_PUR);  /* the head: the input's level in it, red while it records */
+    c = smpv_peak > 32767u ? 24u : smpv_peak * 24u / 32767u;
+    if (c)
+        cv_rect(108, 61, (int32_t)c, 5, rec ? SMPV_RED : TE_COL[1]);
+    /* the strip */
+    op_box(2, SMPV_Y0 - 2, 236, SMPV_H + 4, OP_PUR_D);
+    cv_rect(4, SMPV_Y0 + SMPV_H / 2, 232, 1, OP_PUR_D);
+    if (cur_page()->id[0] == G_VCAR && cur_page()->scope == SC_GLOBAL) {   /* (3.2) EDIT > VOCODER: its bands, low
+                                                         * to high: the words' (green), the carrier's (a line) */
+        uint32_t j, on = voc_mode() != VOC_OFF;
+        str_cpy(b, on ? N_VOC_CAR[voc_mode()] : "VOCODER OFF", sizeof b);
+        cv_rect(130, 13, 110, 14, C_BLACK);
+        cv_text(240 - 4 - text_w(&FONT_S, b), 15, &FONT_S, b, on ? TE_COL[1] : TE_G3);
+        for (j = 0; j < VOC_NB && on; j++) {
+            float e = voc.em[j] * 6.0f, f = voc.ec[j] * 6.0f;
+            int32_t h = (int32_t)(fm_sqrtf(e > 1.0f ? 1.0f : e) * (float)(SMPV_H - 4)),
+                    hc = (int32_t)(fm_sqrtf(f > 1.0f ? 1.0f : f) * (float)(SMPV_H - 4)), x = 6 + (int32_t)(j * (228u / VOC_NB));
+            cv_rect(x, SMPV_Y0 + SMPV_H - 2 - h, (int32_t)(228u / VOC_NB) - 3, h, TE_COL[1]);
+            cv_rect(x, SMPV_Y0 + SMPV_H - 2 - hc, (int32_t)(228u / VOC_NB) - 3, 1, TE_COL[0]);
+        }
+    } else if (rec) {                                   /* the take being written, over the memory */
+        smpv_cols(SMP_N);
+        for (c = 0; c < smpv_done; c++)
+            smpv_bar(c, smpv_col[c], SMPV_RED);
+        cv_rect(4 + (int32_t)(len * 232u / SMP_N), SMPV_Y0, 1, SMPV_H, C_WHITE);   /* where it writes */
+    } else if (len >= 64u && (play || !live)) {         /* the take: its slices, the one playing, the playhead */
+        smpv_cols(len);
+        if (ns > 1u)
+            for (i = 0; i < ns; i++) {
+                uint32_t a, e, x0, x1;
+                smp_slice(t, i, &a, &e);
+                x0 = 4u + a * 232u / len, x1 = 4u + e * 232u / len;
+                if (play && sliced && i == slice)
+                    cv_rect((int32_t)x0, SMPV_Y0, (int32_t)(x1 > x0 ? x1 - x0 : 1u), SMPV_H, OP_PUR_D);
+                if (i)
+                    cv_rect((int32_t)x0, SMPV_Y0 - 2, 1, SMPV_H + 4, TE_COL[0]);
+            }
+        for (c = 0; c < smpv_done; c++)
+            smpv_bar(c, smpv_col[c], TE_COL[2]);
+        if (play)
+            cv_rect(4 + (int32_t)((uint64_t)pos * 232u / len), SMPV_Y0 - 2, 2, SMPV_H + 4, TE_COL[3]);
+    }
+#if FELUCCA_UAC_SPK
+    else if (live) {                                    /* the input as it comes in: the newest on the right */
+        uint32_t w = spk_wave_w;
+        for (c = 0; c < SMPV_COLS; c++) {
+            uint16_t q = spk_wave[(w - SMPV_COLS + c) & (SPK_WN - 1u)];
+            uint32_t hi = q >> 8, lo = q & 0xFFu;
+            smpv_bar(c, (hi > lo ? hi : lo) / 2u, TE_COL[1]);
+        }
+    }
+#endif
+}
+#endif
+
 static void vis_reel(void)
 {
     track_t *ts = TSEL;

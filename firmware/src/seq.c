@@ -999,6 +999,19 @@ static uint16_t er_lanes;                     /* drums: lanes held */
  * state: never saved, not undone; a project load or NEW clears it */
 static volatile uint16_t drum_mute;
 static volatile uint8_t er_mute;
+/* (3.2, Ariel: "the other side of the keyboard be mute for the drum kit so i can add in stuff on live") GLO's mixer:
+ * the black keys after F#3 (MIDI LEARN) mute the drum sounds 1..10 (KICK .. LOW TOM) as EDIT's live mutes do, white
+ * keys 11..15 the sounds 11..15 (HI TOM CRASH RIDE SHAKER CONGA: Ariel heard the congas with every key muted) */
+#define MIX_W0 10                                     /* white key 11 (w 10): sound 11 */
+static const uint8_t MIX_BLACK[10] = {3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
+static int32_t mix_black_lane(uint32_t k)
+{
+    uint32_t i;
+    for (i = 0; i < 10u; i++)
+        if (MIX_BLACK[i] == k)
+            return (int32_t)i;
+    return -1;
+}
 static uint32_t er_notes[4];                  /* synth: notes held (bit per MIDI note) */
 static volatile uint8_t er_flash;             /* something was erased (the UI flashes) */
 

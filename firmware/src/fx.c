@@ -6,7 +6,16 @@
 #define DLY_LEN 65536u           /* 1.49 s: 1/4 down to 41 BPM, 1/8 dotted down to 31, 1/4 dotted down to 61 (clamped below) */
 #define CHO_LEN 2048u
 #include "cloud.c"               /* the CLOUD send effect (Clouds' grains), in mix_block below */
+#if KARMA_SMP
+static uint8_t dly_buf[DLY_LEN] __attribute__((section(".pool")));   /* (3.2) 8-bit mu-law, its bits turned over (0 = silence),
+                                                         * as cloud.c's ring: the other 64 KB are SAMPLE's take (eng_smp.c) */
+#define DLY_RD(i) ((int32_t)CL_RD(dly_buf, (i) & (DLY_LEN - 1u)))
+#define DLY_WR(i, v) (dly_buf[(i) & (DLY_LEN - 1u)] = (uint8_t)~cl_mulaw(v))
+#else
 static int16_t dly_buf[DLY_LEN] __attribute__((section(".pool")));
+#define DLY_RD(i) ((int32_t)dly_buf[(i) & (DLY_LEN - 1u)])
+#define DLY_WR(i, v) (dly_buf[(i) & (DLY_LEN - 1u)] = (int16_t)(v))
+#endif
 static int16_t cho_buf[CHO_LEN] __attribute__((section(".pool")));
 /* the reverb: two input diffusers, then four delay lines mixed by a Hadamard matrix (a feedback delay
  * network: every echo feeds all four, so it thickens instead of ringing like a comb), damped in the
@@ -240,10 +249,9 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         }
         fx.cho_w++;
         /* delay with a low-passed feedback (in the middle) */
-        x = dly_buf[(fx.dly_w - dl) & (DLY_LEN - 1u)];
+        x = DLY_RD(fx.dly_w - dl);
         fx.dly_lp += mulq15(x - fx.dly_lp, col);
-        dly_buf[fx.dly_w & (DLY_LEN - 1u)] =
-            (int16_t)clamp((dly_in[i] >> 1) + mulq15(fx.dly_lp, fb), -32768, 32767);
+        DLY_WR(fx.dly_w, clamp((dly_in[i] >> 1) + mulq15(fx.dly_lp, fb), -32768, 32767));
         fx.dly_w++;
         x = mulq15(x << 1, dmix);
         yl += x;
@@ -665,6 +673,17 @@ static void mix_part(track_t *t, uint32_t n) { mix_part_to(t, n, &BUS0); }
                                                  * mix. 6 dB more was clean but low; 3 dB, Ariel's pick. The FX return with
                                                  * them. ((L + R) is under 2^22 here: x 181 fits 32 bits.) */
 #define STEM_OF(x) (((x) * STEM_Q11) >> 11)
+#if KARMA_SMP
+enum { PF_EVENTS, PF_T1, PF_T2, PF_T3, PF_DRUMS, PF_BUSES, PF_CLOUD, PF_OUT,
+       PF_VSYN, PF_VBAND, PF_VOUT, PF_N };   /* (3.2) the VOCODER's: its synth carrier, its bands, the rest */
+static uint32_t prof_ticks[PF_N], prof_blocks, prof_max[PF_N], prof_blk_max, prof_blk[PF_N], prof_worst[PF_N];   /* (and the worst block) */
+#ifdef FM1_TICKS_PER_US
+#define PROF_NOW() fm1_ticks()
+#else
+#define PROF_NOW() 0u
+#endif
+#include "vocoder.c"                 /* (3.2) the VOCODER on a SAMPLE track: mix_part_run taps, mix_block runs it */
+#endif
 #if KARMA_DUAL_CORE
 /* CPU1's job (2026-10-28, Ariel: a busy section overloaded one core): tracks 2 and 3 (ELEMENTS, PLAITS) into buses of its
  * own while CPU0 renders track 1 and the drums; CPU0 joins before the effects and adds them. What the two share is read
@@ -679,6 +698,11 @@ static void mix_part(track_t *t, uint32_t n) { mix_part_to(t, n, &BUS0); }
 #endif
 #ifndef KARMA_CPU1_FX
 #define KARMA_CPU1_FX 0
+#endif
+#ifndef KARMA_DRUMS_WAIT                                /* (3.2, 2026-12-11) the drums in CPU0's wait when no HEX voice is
+                                                         * CPU1's (BOW STRING, JUNO SUB, SAMPLE + vocoder, 909: ~50 late
+                                                         * blocks a second, CPU0 idle ~0.27 ms in a step's block) */
+#define KARMA_DRUMS_WAIT 1
 #endif
 #ifndef KARMA_FX_WAIT                                   /* (3.1.5 test 8) CPU0 runs the effects (on the last block's sends, as
                                                          * 3.1.3) in its wait for CPU1, not after the join: measured on Ariel's
@@ -703,6 +727,24 @@ static const mixbus_t BUS1 = {w_l, w_r, w_c, w_d, w_v, w_cl, w_b, pnew1};
 static uint8_t w_fx;                           /* (3.1.3) CPU1 runs the effects this block (fx_prev) */
 static uint8_t w_hex;                          /* (3.1.3) CPU1 renders the HEX voices this block (drums.c drums_hex_pre) */
 static uint32_t w_n, w_job;                     /* the block's length, the tracks CPU1 renders in it (bit k: track k + 1) */
+#ifndef KARMA_VOC_CPU1
+#define KARMA_VOC_CPU1 KARMA_SMP                /* (3.2, Ariel 2026-12-09: ROBOT + OMINOUS + JUNO SUB + drums: 33 .. 91 late
+                                                 * blocks a second, 0 with the vocoder off; CPU0 ~90 %, CPU1 ~40 %) */
+#endif
+#ifndef KARMA_VOC_EARLY
+#define KARMA_VOC_EARLY (KARMA_VOC_CPU1 && !KARMA_CPU1_FX)   /* (3.2, 2026-12-11) the vocoder its own CPU1 job, started
+                                                 * before the block's events: it reads only the last block's words, no
+                                                 * voice, so it runs while CPU0 starts this block's notes (up to ~390 us on
+                                                 * a step, CPU1 idle in it before). Measured: ROBOT + a heavy track 2, ~55
+                                                 * late blocks a second, the worst = events + CPU0's tracks + drums */
+#endif
+static uint8_t w_vpre;                          /* (KARMA_VOC_EARLY) this block's vocoder ran on CPU1 before the events:
+                                                 * its out in w_l .. w_v (the tracks' job adds to it), its stem in w_vstem */
+static int32_t w_vstem[CTL];
+static uint8_t w_voc;                           /* (3.2) CPU1 runs the vocoder this block, after its tracks, on the last
+                                                 * block's words (voc_mod_p: the SAMPLE track on either core, none moved; a
+                                                 * first try kept it on CPU1 and pushed OMINOUS to CPU0 at 1.8 x its price:
+                                                 * as late) */
 /* the cores balanced (2026-10-28, Ariel): each part's render time (and the drums') is measured as it runs, a running
  * mean of ticks; after each block CPU0 picks the tracks CPU1 renders next so that the two finish together (the larger
  * of the two loads the least), a change only when it is clearly better (by 1/16: no back and forth) */
@@ -825,8 +867,9 @@ static void core1_parts(void *ctx)
         drums_hex_pre(n);
     if (w_fx | w_hex)
         cost_put(NPART + 1u, fm1_ticks() - t0);   /* (CPU1's own work, for the balance) */
-    for (i = 0; i < n; i++)
-        w_l[i] = w_r[i] = w_c[i] = w_d[i] = w_v[i] = w_cl[i] = 0;
+    if (!w_vpre)                                /* (KARMA_VOC_EARLY: the vocoder's out already in them) */
+        for (i = 0; i < n; i++)
+            w_l[i] = w_r[i] = w_c[i] = w_d[i] = w_v[i] = w_cl[i] = 0;
     for (k = 0; k < NPART; k++)
         if ((m >> k) & 1u) {
             t0 = fm1_ticks();
@@ -839,10 +882,37 @@ static void core1_parts(void *ctx)
                     stem_buf[k][i] = STEM_OF(w_l[i] + w_r[i] - stem_pre1[i]);
             cost_put(k, fm1_ticks() - t0);
         }
+#if KARMA_SMP
+    if (w_voc && !w_vpre) {                     /* (3.2) the VOCODER, into CPU1's bus; its stem held in stem_pre1 (CPU0
+                                                 * adds it to the SAMPLE track's after the join: that track may be CPU0's) */
+        voc_p0 = 0, voc_pipe = 1;
+        for (i = 0; i < n; i++)
+            stem_pre1[i] = 0;
+        voc_run(w_l, w_r, w_c, w_d, w_v, fx_stems ? stem_pre1 : 0, n);
+    }
+#endif
 #if KARMA_BAL_MEAS
     w_end = fm1_ticks();                        /* (test 10) when CPU1's job ended: CPU0 compares it with its own */
 #endif
 }
+#if KARMA_SMP
+static void core1_voc(void *ctx)                /* (KARMA_VOC_EARLY) CPU1, before the block's events: the vocoder alone */
+{
+    uint32_t i, n = w_n;
+    (void)ctx;
+    for (i = 0; i < n; i++)
+        w_l[i] = w_r[i] = w_c[i] = w_d[i] = w_v[i] = w_cl[i] = w_vstem[i] = 0;
+    voc_p0 = 0, voc_pipe = 1;
+    {
+        uint32_t t0 = PROF_NOW(), d;
+        voc_run(w_l, w_r, w_c, w_d, w_v, fx_stems ? w_vstem : 0, n);
+        d = PROF_NOW() - t0;                    /* (karma_prof "vband": the whole vocoder, on CPU1 before the events) */
+        prof_ticks[PF_VBAND] += d;              /* (not prof_blk: the worst block sums CPU0's parts) */
+        if (d > prof_max[PF_VBAND])
+            prof_max[PF_VBAND] = d;
+    }
+}
+#endif
 #if KARMA_BAL_MEAS
 /* (3.1.5 test 10) the split from what the two cores did, not from adding up estimates (test 9 put all three tracks on
  * CPU1: one core running three engines is slower than their costs added). Each block CPU0 notes how much later than
@@ -876,7 +946,8 @@ static void core_balance(void)                  /* CPU0, after the join: the nex
     for (k = 0; k < NPART; k++) {
         uint32_t bit = 1u << k;
         int32_t c1 = (int32_t)(core_peak[k] >> 4), c = c1 + c1 * (int32_t)CPU0_DEN / (int32_t)CPU0_NUM, nd, an;
-        if (d > 0 && (w_mask & bit) && (w_mask & ~bit))
+        if (d > 0 && (w_mask & bit) && ((w_mask & ~bit) || w_voc))   /* (3.2: the vocoder CPU1's job: none of the
+                                                         * tracks need stay) */
             nd = d - c;                             /* CPU1 slower: this one of its tracks to CPU0 */
         else if (d < 0 && !(w_mask & bit) && (w_mask | bit) != all)
             nd = d + c;                             /* CPU0 slower: this one of its tracks to CPU1 */
@@ -885,6 +956,24 @@ static void core_balance(void)                  /* CPU0, after the join: the nex
         an = nd < 0 ? -nd : nd;
         if (an * 4 < ad * 3 && an < bd)
             bd = an, best = w_mask ^ bit;
+    }
+    {   /* (3.2, Ariel 2026-12-09) a swap too: one of CPU1's tracks to CPU0 and one of CPU0's to CPU1 (OMINOUS, JUNO SUB,
+         * a SAMPLE track and the vocoder on CPU1: one move at a time took OMINOUS to CPU0 at 1.8 x its price, and none
+         * single brought it back) */
+        uint32_t a, b;
+        for (a = 0; a < NPART; a++)
+            for (b = 0; b < NPART; b++) {
+                uint32_t ba = 1u << a, bb = 1u << b, m = w_mask ^ ba ^ bb;
+                int32_t ca, cb, nd, an;
+                if (!(w_mask & ba) || (w_mask & bb) || m == all || (!m && !w_voc))
+                    continue;
+                ca = (int32_t)(core_peak[a] >> 4), ca += ca * (int32_t)CPU0_DEN / (int32_t)CPU0_NUM;
+                cb = (int32_t)(core_peak[b] >> 4), cb += cb * (int32_t)CPU0_DEN / (int32_t)CPU0_NUM;
+                nd = d - ca + cb;
+                an = nd < 0 ? -nd : nd;
+                if (an * 4 < ad * 3 && an < bd)
+                    bd = an, best = m;
+            }
     }
     w_mask = best;
 }
@@ -942,10 +1031,13 @@ static void mix_part_run(track_t *t, uint32_t n, const mixbus_t *o)
         return;
     }
     g1 = gain_next(t);
-    if (track_render(t, b, n))
+    if (track_render(t, b, n)) {
+#if KARMA_SMP
+        voc_tap(t, b, n);                               /* (3.2) the vocoder's words or carrier, before LEVEL */
+#endif
         t->tail = t->p[P_ITYPE] ? 64 : 16, t->ins_xt = 0;              /* blocks of DIST / INSERT state to run out after the last
                                                          * voice (the INSERT's: 46 ms, a flanger's feedback) */
-    else if ((!t->tail || !(t->p[P_DIST] | t->p[P_ITYPE]) || !--t->tail) && !slicer_busy(t) &&
+    } else if ((!t->tail || !(t->p[P_DIST] | t->p[P_ITYPE]) || !--t->tail) && !slicer_busy(t) &&
              !(t->ins_run && t->ins_res > 16u && t->ins_xt < 255u && ++t->ins_xt)) {   /* (2.6: the INSERT's DC
                                                          * blocker run out first, up to 255 blocks more: no step) */
         slicer_track(t, 0, n);                          /* (the SLICER's step clock runs on) */
@@ -959,6 +1051,9 @@ static void mix_part_run(track_t *t, uint32_t n, const mixbus_t *o)
     }
     {
         int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] ? clamp(t->p[P_LEVEL] + t->p[P_ED_FX], 1, 127) : 0], pan = t->p[P_PAN];   /* (+ the sound's trim: 1/2 dB steps, as LEVEL's) */
+#if KARMA_SMP
+        lvl = voc_lvl(t, lvl);                          /* (3.2) under the VOCODER: DRY */
+#endif
         int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
         int32_t c = t->p[P_CHOR] * 258, d = send_thr(t->p[P_DLY] * 258, thr_dly), r = send_thr(t->p[P_REV] * 258, thr_rev);
         int32_t cs = cloud_send[(uint32_t)(t - trk) % NPART] * 258;   /* the track's send to the CLOUD (cloud.c) */
@@ -1359,28 +1454,80 @@ static __attribute__((noinline)) void stem_take(uint32_t k, uint32_t n, int post
 
 /* where a block's time goes (2026-10-28: the FM-1 overloaded with HEX drums and three tracks): the timer's ticks summed
  * per part of mix_block since the last read (console.c `prof`, which zeroes them). The host has no timer: 0 */
-enum { PF_EVENTS, PF_T1, PF_T2, PF_T3, PF_DRUMS, PF_BUSES, PF_CLOUD, PF_OUT, PF_N };
-static uint32_t prof_ticks[PF_N], prof_blocks, prof_max[PF_N], prof_blk_max, prof_blk[PF_N], prof_worst[PF_N];   /* (and the worst block) */
-#ifdef FM1_TICKS_PER_US
-#define PROF_NOW() fm1_ticks()
-#else
-#define PROF_NOW() 0u
-#endif
+/* (the parts: above the vocoder, 3.2) */
 #define PROF(k) do { uint32_t pt_ = PROF_NOW(), d_ = pt_ - prof_t0; prof_ticks[k] += d_; prof_blk[k] = d_; \
                      if (d_ > prof_max[k]) prof_max[k] = d_; prof_t0 = pt_; } while (0)
+/* the drum track's block into the mix and the sends: CPU0, after the join (3.1.3: their HEX voices may be CPU1's
+ * block, drums.c hx_pre_buf), or in CPU0's wait for CPU1 when no HEX voice sounds (KARMA_DRUMS_WAIT) */
+static void mix_drums(uint32_t n)
+{
+    uint32_t i;
+    if (fx_stems)
+        stem_take(TRK_DRUM, n, 0);
+    drums.a0 = TDRUM->att;                              /* the drum track's mute / solo fade */
+    drums.a1 = 32767 - gain_next(TDRUM);
+    {
+        static int32_t dl[CTL], dr[CTL], dv[CTL], dd[CTL];
+        tsvf_t fc;
+        djf_t *f = &tflt[TRK_DRUM];
+        if (n <= CTL && djf_block(f, TDRUM->p[P_TFLT], &fc)) {   /* the drum track's FILTER: left, right, the sends */
+            for (i = 0; i < n; i++)
+                dl[i] = dr[i] = dv[i] = dd[i] = 0;
+            slicer_drums(dl, dr, dv, dd, n);
+            drum_insert(dl, dr, dv, dd, n);
+            tflt_run(f, &fc, dl, n, 0);
+            tflt_run(f, &fc, dr, n, 1);
+            tflt_run(f, &fc, dv, n, 2);
+            tflt_run(f, &fc, dd, n, 3);
+            for (i = 0; i < n; i++) {
+                mix_l[i] += dl[i];
+                mix_r[i] += dr[i];
+                send_r[i] += dv[i];
+                send_d[i] += dd[i];
+            }
+        } else if (n <= CTL && (TDRUM->p[P_ITYPE] | TDRUM->ins_run)) {   /* the INSERT (2.6), no FILTER */
+            for (i = 0; i < n; i++)
+                dl[i] = dr[i] = dv[i] = dd[i] = 0;
+            slicer_drums(dl, dr, dv, dd, n);
+            drum_insert(dl, dr, dv, dd, n);
+            for (i = 0; i < n; i++) {
+                mix_l[i] += dl[i];
+                mix_r[i] += dr[i];
+                send_r[i] += dv[i];
+                send_d[i] += dd[i];
+            }
+        } else {
+            slicer_drums(mix_l, mix_r, send_r, send_d, n);   /* drums_render, through the SLICER when on */
+        }
+    }
+    if (fx_stems)
+        stem_take(TRK_DRUM, n, 1);                      /* the drums' stem */
+}
+
 static void mix_block(int32_t *out, uint32_t n)
 {
-    uint32_t i, prof_t0 = PROF_NOW();
+    uint32_t i, prof_t0 = PROF_NOW(), pd0;
     int32_t m0, m1;
     int fx_done = 0;                                    /* (3.1.3) CPU1 ran this block's effects (fx_prev) */
     int fx_wait = 0;                                    /* (test 8) CPU0 ran them in its wait */
+    int d_done = 0;                                     /* (KARMA_DRUMS_WAIT) CPU0 rendered the drums in its wait */
     for (i = 0; i < n; i++)
         send_c[i] = send_d[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;
+#if KARMA_SMP
+    voc_block_start();                                  /* (3.2) before either core renders */
+#endif
     {   /* REV / ECHO THROW (2.6): the sends glide to full and back over ~12 ms (17 blocks) */
         uint32_t q = thr_req;
         thr_rev = (q & 1u) ? (thr_rev + 1928 > 32767 ? 32767 : thr_rev + 1928) : (thr_rev > 1928 ? thr_rev - 1928 : 0);
         thr_dly = (q & 2u) ? (thr_dly + 1928 > 32767 ? 32767 : thr_dly + 1928) : (thr_dly > 1928 ? thr_dly - 1928 : 0);
     }
+#if KARMA_DUAL_CORE && KARMA_SMP && KARMA_VOC_EARLY
+    w_vpre = 0;                                         /* (KARMA_VOC_EARLY) the vocoder on CPU1 while the events run */
+    if (n <= CTL && voc_k >= 0 && voc_mode() != VOC_OFF) {
+        w_n = n;
+        w_vpre = (uint8_t)audio_worker_submit(core1_voc, 0);
+    }
+#endif
 #if KARMA_PCOST
     {
         uint32_t ev_t0 = fm1_ticks();
@@ -1395,12 +1542,22 @@ static void mix_block(int32_t *out, uint32_t n)
     PROF(PF_EVENTS);
 #if KARMA_DUAL_CORE
     int w_on = 0;
+#if KARMA_SMP && KARMA_VOC_EARLY
+    if (w_vpre && !audio_worker_join())                 /* (CPU1 gave up: retired; CPU0 runs the vocoder below) */
+        w_vpre = 0;
+#endif
     audio_worker_check();                               /* (a CPU1 that faulted or misread: retired, one core) */
-    if (n <= CTL && w_mask) {                           /* (USB STEMS too: each core takes its parts' stems) */
+#if KARMA_SMP
+    w_voc = (uint8_t)(KARMA_VOC_CPU1 && voc_k >= 0 && voc_mode() != VOC_OFF);
+    if (!w_mask && !w_voc)
+        w_mask = 6u;                                    /* (3.2: the vocoder off, CPU1 had only it: tracks 2 and 3 back) */
+#endif
+    if (n <= CTL && (w_mask || w_voc)) {                /* (USB STEMS too: each core takes its parts' stems) */
         w_n = n;
         w_job = w_mask;
-        w_hex = (uint8_t)(KARMA_CPU1_HEX && !(TDRUM->att >= 32767 && trk_silent(TDRUM)));   /* (3.1.3: muted all through:
-                                                         * nothing to render) */
+        w_hex = (uint8_t)(KARMA_CPU1_HEX && !(TDRUM->att >= 32767 && trk_silent(TDRUM)) &&
+                          (!KARMA_DRUMS_WAIT || drums_hex_any()));   /* (3.1.3: muted all through: nothing to render;
+                                                         * 3.2: no HEX voice sounding: the drums in CPU0's wait) */
         w_fx = KARMA_CPU1_FX;                           /* (3.1.3: the effects on the last block's sends, fx_prev) */
         w_on = audio_worker_submit(core1_parts, 0);
     }
@@ -1423,6 +1580,14 @@ static void mix_block(int32_t *out, uint32_t n)
         fx_prev();                                      /* (test 8) the effects while CPU1 still renders */
         fx_wait = 1;
         PROF(PF_CLOUD);                                 /* (karma_prof "cloud": the effects in the wait) */
+#endif
+#if KARMA_DRUMS_WAIT
+        if (!w_hex) {                                   /* (3.2, 2026-12-11) no HEX voice for CPU1: the drums while CPU1
+                                                         * still renders (a step's ~0.25 ms was after the wait) */
+            mix_drums(n);
+            d_done = 1;
+            PROF(PF_DRUMS);
+        }
 #endif
     } else
 #endif
@@ -1465,50 +1630,39 @@ static void mix_block(int32_t *out, uint32_t n)
     if (fx_wait)
         fx_done = 1;
     /* (3.1.3) the drums after the join: their HEX voices may be CPU1's block (drums.c hx_pre_buf) */
-    if (fx_stems)
-        stem_take(TRK_DRUM, n, 0);
-    drums.a0 = TDRUM->att;                              /* the drum track's mute / solo fade */
-    drums.a1 = 32767 - gain_next(TDRUM);
-    {
-        static int32_t dl[CTL], dr[CTL], dv[CTL], dd[CTL];
-        tsvf_t fc;
-        djf_t *f = &tflt[TRK_DRUM];
-        if (n <= CTL && djf_block(f, TDRUM->p[P_TFLT], &fc)) {   /* the drum track's FILTER: left, right, the sends */
-            for (i = 0; i < n; i++)
-                dl[i] = dr[i] = dv[i] = dd[i] = 0;
-            slicer_drums(dl, dr, dv, dd, n);
-            drum_insert(dl, dr, dv, dd, n);
-            tflt_run(f, &fc, dl, n, 0);
-            tflt_run(f, &fc, dr, n, 1);
-            tflt_run(f, &fc, dv, n, 2);
-            tflt_run(f, &fc, dd, n, 3);
-            for (i = 0; i < n; i++) {
-                mix_l[i] += dl[i];
-                mix_r[i] += dr[i];
-                send_r[i] += dv[i];
-                send_d[i] += dd[i];
-            }
-        } else if (n <= CTL && (TDRUM->p[P_ITYPE] | TDRUM->ins_run)) {   /* the INSERT (2.6), no FILTER */
-            for (i = 0; i < n; i++)
-                dl[i] = dr[i] = dv[i] = dd[i] = 0;
-            slicer_drums(dl, dr, dv, dd, n);
-            drum_insert(dl, dr, dv, dd, n);
-            for (i = 0; i < n; i++) {
-                mix_l[i] += dl[i];
-                mix_r[i] += dr[i];
-                send_r[i] += dv[i];
-                send_d[i] += dd[i];
-            }
-        } else {
-            slicer_drums(mix_l, mix_r, send_r, send_d, n);   /* drums_render, through the SLICER when on */
-        }
-    }
-    if (fx_stems)
-        stem_take(TRK_DRUM, n, 1);                      /* the drums' stem */
+    if (!d_done)
+        mix_drums(n);
+    pd0 = prof_t0;                                      /* (the drums' and the vocoder's: the balance's cost) */
+#if KARMA_SMP
+    if (d_done)
+        prof_t0 = PROF_NOW();                           /* (timed in the wait) */
+    else
+        PROF(PF_DRUMS);
+    voc_t0 = prof_t0;                                   /* (its parts timed in it: PF_VSYN, PF_VBAND; the rest after) */
+    voc_p0 = 1, voc_pipe = 0;
 #if KARMA_DUAL_CORE
-    cost_put(NPART, PROF_NOW() - prof_t0);              /* (the drums' time, for the balance) */
+    if (w_on && w_voc) {                                /* (CPU1 ran it, after its tracks; CPU1 gave up: a block of it lost) */
+        if (fx_stems && voc_k >= 0)
+            for (i = 0; i < n; i++)
+                stem_buf[voc_k][i] += w_vpre ? w_vstem[i] : stem_pre1[i];
+    } else
 #endif
-    PROF(PF_DRUMS);
+    if (voc_k >= 0)                                     /* (3.2) the VOCODER: through the SAMPLE track, into its stem */
+        voc_run(mix_l, mix_r, send_c, send_d, send_r, fx_stems ? stem_buf[voc_k] : 0, n);
+    else
+        voc_run(mix_l, mix_r, send_c, send_d, send_r, 0, n);
+    voc_block_end();                                    /* (CPU1's next: this block's words) */
+    prof_t0 = voc_t0;
+    PROF(PF_VOUT);
+#else
+    if (d_done)
+        prof_t0 = PROF_NOW();
+    else
+        PROF(PF_DRUMS);
+#endif
+#if KARMA_DUAL_CORE
+    cost_put(NPART, PROF_NOW() - pd0);                  /* (the drums' time, for the balance) */
+#endif
     click_render(mix_l, mix_r, n);                      /* the metronome: its own voice (drums.c), any kit, any mute */
     if (fx_stems)                                       /* the FX return: what is added from here (not the metronome) */
         for (i = 0; i < n; i++)

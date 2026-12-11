@@ -385,6 +385,9 @@ static uint32_t str_hash(uint32_t h, const char *s)
 }
 
 /* a page drawn with its values large (graph_big) */
+#if KARMA_SMP
+static void op_smp_scene(track_t *t);       /* ui_vis.c: SAMPLE's EDIT pages (3.2) */
+#endif
 static int big_page(const page_t *pg)            /* (2.6: the INSERT pages too: their middle stayed empty) */
 {
     return (pg->graph == GR_NONE || pg->graph == GR_INS) && pg->scope != SC_SONG && pg->scope != SC_DRUM;
@@ -404,6 +407,8 @@ static uint32_t graph_signature(void)
     h ^= (uint32_t)pg->graph * 131u + TSEL->eng_req + song.sel * 7777u;
     if (pg->fam == FAM_FX && (pg->graph == GR_FX || big_page(pg)))   /* the wizard: moves while the track sounds */
         h ^= ((is_drum(t) ? drums.peak : t->peak) > 64 || op_mx[song.sel & 3u] || op_hop[song.sel & 3u] ? ui.frame / 2u : 0u) * 40503u;
+    else if (KARMA_SMP && big_page(pg) && !is_drum(t) && t->eng_req % NENGINES == ENGI_SMP && pg->fam == FAM_EDIT)
+        h ^= (ui.frame / 2u + 1u) * 40503u;          /* (3.2) SAMPLE: the reels and the strip, every other frame */
     else if (big_page(pg) && !is_drum(t))            /* the character's scene (ui_op.c): moves while the track sounds */
         h ^= (t->peak > 64 || op_lvl || op_hit ? ui.frame / 2u : 0u) * 40503u + op_note * 977u + user_of(t) * 31u;
     for (i = 0; i < P_COUNT; i++)
@@ -828,6 +833,8 @@ static void draw_graph(void)
                     op_fx_scene(opk.ratio);
                 } else if (is_drum(t)) {
                     graph_big();
+                } else if (KARMA_SMP && t->eng_req % NENGINES == ENGI_SMP && pg->fam == FAM_EDIT) {
+                    op_smp_scene((track_t *)t);              /* (3.2) SAMPLE: the tape deck and the take */
                 } else {
                     op_synth_scene((track_t *)t, opk.ratio, pg->id[0] == P_E0 && t->eng_req % NENGINES == 0u);
                 }

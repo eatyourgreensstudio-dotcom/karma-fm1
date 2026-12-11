@@ -173,6 +173,65 @@ int main(int argc, char **argv)
     go_home(); ui.force = 1; frame(); ppm("page-tracks");
     open_family(FAM_ENV); ui.force = 1; ui.hot_col = 1; ui.hot_t = 30; frame(); ppm("page-env");
     open_family(FAM_EDIT); ui.force = 1; frame(); ppm("page-edit");
+#if KARMA_SMP
+    {   /* (3.2) SAMPLE on track 3: its EDIT page with a take (four hits, AUTO slices), playing slice 2, recording */
+        int16_t l[32], r[32];
+        uint32_t f, k, sel0 = song.sel;
+        track_t *t = &trk[2];
+        set_engine_of(t, ENGI_SMP); apply_preset_to(t, 1); t->engine = t->eng_req;   /* TAKE CHOPS */
+        song.sel = 2;
+        smp_rec_toggle();
+        for (f = 0; f < 96000u; f += 32u) {
+            for (k = 0; k < 32u; k++) {
+                uint32_t n = f + k, hit = n % 22000u;
+                double env = exp(-(double)hit / 4000.0), ph = (double)n * (90.0 + 40.0 * (double)(n / 22000u)) / 44100.0;
+                l[k] = r[k] = (int16_t)(14000.0 * env * sin(2.0 * M_PI * ph) * (n > 6000u));
+            }
+            smp_rec_block(l, r, 32u);
+        }
+        smp_rec_toggle(); smp_analyse();
+        open_family(FAM_EDIT); ui.force = 1; frames(2); ppm("page-sample");
+        t->v[0].active = 1, t->v[0].s[3] = 1, t->v[0].s[5] = (int32_t)smp_nslices(t), t->v[0].s[6] = 1;
+        t->v[0].ph[0] = smp_cut[1] + (smp_cut[2] - smp_cut[1]) / 3u;
+        ui.force = 1; frames(2); ppm("page-sample-play");
+        memset(&t->v[0], 0, sizeof t->v[0]);
+        smp_rec_toggle();
+        for (f = 0; f < 60000u; f += 32u) {
+            for (k = 0; k < 32u; k++)
+                l[k] = r[k] = (int16_t)(9000.0 * sin((double)(f + k) * 0.03) * sin((double)(f + k) * 0.0004));
+            smp_rec_block(l, r, 32u);
+        }
+        ui.force = 1; frames(2); ppm("page-sample-rec");
+        smp_rec_toggle();
+        /* (3.2) SAMPLE 2 (shown above): SLICE MODE SENS REC; REC = BAR armed */
+        t->p[P_E5] = 2, t->p[P_E7] = SMP_REC_BAR;
+        song.playing = 1;
+        smp_rec_press(t->p[P_E7]);
+        ui.force = 1; frames(2); ppm("page-sample-armed");
+        smp_rec_press(t->p[P_E7]);
+        song.playing = 0;
+        {                                               /* (3.2) EDIT > VOCODER: DRONE, a voice in its bands */
+            uint32_t k2;
+            for (k2 = 0; k2 < NPAGES; k2++)
+                if (!strcmp(PAGES[k2].title, "VOCODER"))
+                    break;
+            check(k2 < NPAGES && page_shown(&PAGES[k2]), "VOCODER: shown on a SAMPLE track");
+            ui.page = (uint8_t)k2; ui.fam_last[FAM_EDIT] = (uint8_t)k2; page_entered();
+            song.g[G_VCAR] = VOC_DRONE, song.g[G_VSHIFT] = -1, song.g[G_VDRY] = 20;
+            voc_block_start();
+            for (k2 = 0; k2 < VOC_NB; k2++)
+                voc.em[k2] = 0.12f * (float)((k2 * 7u) % 5u + 1u) / (float)(k2 / 3u + 1u), voc.ec[k2] = 0.05f + 0.01f * (float)(k2 % 4u);
+            ui.force = 1; frames(2); ppm("page-sample-vocoder");
+            song.g[G_VCAR] = VOC_OFF, song.g[G_VSHIFT] = 0, song.g[G_VDRY] = 0;
+            song.sel = 0;
+            for (k2 = 0; k2 < NPAGES && strcmp(PAGES[k2].title, "VOCODER"); k2++)
+                ;
+            check(trk[0].engine == ENGI_SMP || !page_shown(&PAGES[k2]), "VOCODER: not on a track playing another engine");
+            song.sel = 2;
+        }
+        song.sel = sel0;
+    }
+#endif
     open_family(FAM_FX); ui.force = 1; frame(); ppm("page-fx");
     open_family(FAM_SEQ); ui.force = 1; frame(); ppm("page-step");
     open_family(FAM_GLO); ui.force = 1; frame(); ppm("page-global");
@@ -335,6 +394,8 @@ int main(int argc, char **argv)
     key(0); check(trk[0].p[P_MUTE] == 1, "GLO + key 1: track 1 muted");
     key(9); check(song.solo == 2u, "GLO + key 6: track 2 soloed");
     ppm("layer-mix");
+    key(3); key(8); key(key_of_white(14)); frame(); ppm("layer-mix-drums");   /* (3.2) KICK, CLAP, CONGA off */
+    key(3); key(8); key(key_of_white(14));
     for (i = 0; i < 4u; i++) { fm1_in.notes = 1u << 26; frame(); fm1_in.notes = 0; frames(36); }   /* ~0.6 s apart */
     check(song.g[G_BPM] >= 95 && song.g[G_BPM] <= 105, "GLO + the last key, tapped at ~0.6 s: ~100 BPM");
     key(0); key(9);
@@ -355,6 +416,22 @@ int main(int argc, char **argv)
     check(ui.layer == LY_MIX && ly_lock == LY_MIX, "GLO held 0.7 s, untouched, let go: the mixer stays");
     key(0); check(trk[0].p[P_MUTE] == 1 && ui.layer == LY_MIX, "... its keys still mute (track 1)");
     key(0); check(!trk[0].p[P_MUTE], "... and unmute");
+    drum_mute = 0;                                      /* (3.2) the black keys: the drum sounds' live mutes */
+    key(3); check(drum_mute == 1u && !(keys_lit() & (1u << 3)) && (keys_lit() & (1u << 5)) && !strcmp(ui.msg, "KICK OFF"),
+                  "GLO + G#3: KICK muted (its key dark, the others lit)");
+    key(25); check(drum_mute == (1u | 1u << 9) && strstr(sub_line(), "kick") && strstr(sub_line(), "tom l"),
+                   "GLO + A#5: LOW TOM muted too, the sub line says which");
+    key(3); key(25); check(drum_mute == 0u && !strcmp(ui.msg, "LOW TOM ON"), "... again: back on");
+    key(key_of_white(14)); check(drum_mute == 1u << 14 && !strcmp(ui.msg, "CONGA OFF") && !(keys_lit() & (1u << key_of_white(14))),
+                                 "GLO + white key 15: CONGA muted (its key dark)");
+    key(key_of_white(10)); check(drum_mute == (1u << 14 | 1u << 10), "GLO + white key 11: HI TOM muted too");
+    key(key_of_white(14)); key(key_of_white(10)); check(drum_mute == 0u, "... again: back on");
+    key(key_of_white(15)); check(drum_mute == 0u, "white key 16 is still tap tempo, not a mute");
+    key(1); check(drum_mute == 1u << 15 && !strcmp(ui.msg, "COWBELL OFF") && !mlu.on, "GLO + F#3 tapped: COWBELL muted, not MIDI LEARN");
+    key(1); check(drum_mute == 0u, "... again: back on");
+    fm1_in.notes |= 1u << 1; frames(60); check(mlu.on && drum_mute == 0u, "GLO + F#3 held a second: MIDI LEARN on, no mute");
+    fm1_in.notes &= ~(1u << 1); frames(2); check(mlu.on && drum_mute == 0u, "... let go: still on, still no mute");
+    fm1_in.notes |= 1u << 1; frames(60); fm1_in.notes &= ~(1u << 1); frames(2); check(!mlu.on && drum_mute == 0u, "... held again: off");
     tap(B_GLO); frames(2);
     check(ui.layer == LY_PLAY && ly_lock == LY_PLAY, "... GLO again: it goes (and no GLO pages open)");
     press(B_GLO); frames(45); encs[panel.enc[EN_K1]] = 1; frame(); release(B_GLO); frames(2);
@@ -1234,9 +1311,9 @@ int main(int argc, char **argv)
 
         for (w = 0; w < ML_N; w++) ml_tab[w] = 0;
         press(B_GLO); frames(10);
-        key(1);                                           /* F#3 */
+        fm1_in.notes |= 1u << 1; frames(60); fm1_in.notes &= ~(1u << 1); frame();   /* F#3 held a second (3.2) */
         release(B_GLO); frames(16);
-        check(mlu.on == 1u && !mlu.pick, "GLO + F#3: MIDI LEARN on");
+        check(mlu.on == 1u && !mlu.pick, "GLO + F#3 held: MIDI LEARN on");
         open_family(FAM_FX); frame();
         for (j = 0; j < 12u; j++) { encs[panel.enc[EN_SELECT]] = -1; frame(); }   /* the FX page: KNOB 1 = DIST */
         frames(16);
@@ -1247,7 +1324,7 @@ int main(int argc, char **argv)
         check(ml_count() == 1u && (ml_tab[0] & 127u) == 74u && (ml_tab[0] >> 9) == ml_code(P_DIST) && !mlu.pick,
               "LEARN: a CC sent: CC 74 = track 1 DIST");
         go_home(); frames(16);
-        press(B_GLO); frames(10); key(1); release(B_GLO); frames(4);
+        press(B_GLO); frames(10); fm1_in.notes |= 1u << 1; frames(60); fm1_in.notes &= ~(1u << 1); frame(); release(B_GLO); frames(4);
         check(!mlu.on, "GLO + F#3 again: LEARN off");
         midi_cc(&trk[1], 74, 127);
         check(trk[0].p[P_DIST] == TP[P_DIST].max, "CC 74 (any channel): track 1's DIST to its top");

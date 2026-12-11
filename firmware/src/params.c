@@ -48,6 +48,7 @@ static const char *const N_ONOFF[] = {"OFF", "ON"};
 static const char *const N_GKMODE[] = {"MIN", "DOR", "PHRY", "MAJ", "MIX"};   /* SEQ > HARMONY (gen_seq.c GK_SC) */
 static const char *const N_GKPROG[] = {"DRONE", "SWAY", "DEEP", "EPIC", "POP", "MOOD"};
 static const char *const N_GKBARS[] = {"1", "2", "4"};
+static const char *const N_VOC_CAR[] = {"OFF", "DRONE", "CHORD", "ROBOT"};   /* (3.2) vocoder.c */
 static const char *const N_QUANT[] = {"OFF", "SNAP", "WHITE"};   /* seq.c kb_map; 1 = SNAP as the old ON */
 static const char *const N_VOICE[] = {"POLY", "MONO", "LEG", "UNI"};   /* V_POLY .. V_UNISON */
 static const char *const N_GLMODE[] = {"RATE", "TIME"};
@@ -267,6 +268,10 @@ static const param_desc_t GP[G_COUNT] = {
     [G_GKMODE] = PE("MODE", N_GKMODE, 0),
     [G_GKPROG] = PE("PROG", N_GKPROG, 1),
     [G_GKBARS] = PE("BARS", N_GKBARS, 1),
+    [G_VCAR] = PE("CARR", N_VOC_CAR, 0),            /* (3.2) EDIT > VOCODER (vocoder.c) on a SAMPLE track */
+    [G_VSHIFT] = PD("SHIFT", F_INT, -4, 4, 0),
+    [G_VDRY] = PD("DRY", F_PCT, 0, 127, 0),
+    [G_VMIX] = PD("MIX", F_PCT, 0, 127, 127),   /* (100 %: the vocoder as MANTRA's) */
     [G_DGMODE] = PE("MODE", N_DGMODE, 0),           /* SEQ > DRUM GEN (gen_seq.c) */
     [G_DGX] = PD("MAP X", F_INT, 0, 127, 64),
     [G_DGY] = PD("MAP Y", F_INT, 0, 127, 64),
@@ -498,6 +503,7 @@ static const page_t PAGES[] = {
     {"HEX MORE", FAM_EDIT, SC_GLOBAL, GR_HEX, {G_HXAUX1, G_HXAUX2, 0xFF, 0xFF}},
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
+    {"VOCODER", FAM_EDIT, SC_GLOBAL, GR_NONE, {G_VCAR, G_VSHIFT, G_VDRY, G_VMIX}},   /* (3.2) a SAMPLE track's (page_shown) */
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_E4, P_E5, P_E7}},   /* ANALOG only (2.6, Felucca 1.5): TYPE CUT
                                                                           * RES KTR (page_shown) */
     {"VOICE", FAM_EDIT, SC_TRACK, GR_NONE, {P_VOICE, P_GLIDE, P_GLMODE, P_PRIO}},
@@ -560,6 +566,8 @@ static int page_shown(const page_t *pg)
         return !is_drum(TSEL);                       /* GEN, ACID GEN: the synth tracks' */
     if (pg->graph == GR_DGEN)
         return is_drum(TSEL);                        /* DRUM GEN: the drum track's */
+    if (pg->scope == SC_GLOBAL && pg->id[0] == G_VCAR)
+        return KARMA_SMP && TSEL->eng_req % NENGINES == ENGI_SMP;   /* (3.2) VOCODER: a SAMPLE track's */
     return pg->id[0] != P_FTYPE || (!is_drum(TSEL) && TSEL->eng_req % NENGINES == 0u);
 }
 

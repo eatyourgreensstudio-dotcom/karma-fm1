@@ -835,6 +835,24 @@ int main(int argc, char **argv)
     if (jobs_at_once < 1u || jobs_at_once > 64u)
         jobs_at_once = 8;
     only_cpu = getenv("CPU_JOB") != 0;
+#if KARMA_SMP
+    {   /* (3.2) SAMPLE plays a take recorded from the USB input: a fixed one here (four decaying hits, 1.3 s), so its
+         * presets render sound (and AUTO finds the hits) */
+        int16_t l[32], r[32];
+        uint32_t f, i;
+        smp_rec_toggle();
+        for (f = 0; f < 57344u; f += 32u) {
+            for (i = 0; i < 32u; i++) {
+                uint32_t t = f + i, hit = t % 14336u;
+                double env = exp(-(double)hit / 3000.0), ph = (double)t * (110.0 * (1.0 + (double)(t / 14336u) * 0.5)) / 44100.0;
+                l[i] = r[i] = (int16_t)(12000.0 * env * (2.0 * (ph - floor(ph)) - 1.0));
+            }
+            smp_rec_block(l, r, 32u);
+        }
+        smp_rec_toggle();
+        smp_analyse();
+    }
+#endif
 
     /* 1 + 2: the golden renders */
     g0 = nj;

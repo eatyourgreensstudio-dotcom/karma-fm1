@@ -45,6 +45,7 @@ static void test_descriptors(void)
     uint16_t cl, dl;
     uint32_t total, n, off, nif = 0, i;
     int lens_ok = 1, eps_ok = 1, ac_ok = 0, it_ok = 0, ot_ok = 0, asg_ok = 0, fmt_ok = 0, iso_ok = 0, csep_ok = 0;
+    int s_it = 0, s_ot = 0, s_asg = 0, s_fmt = 0, s_iso = 0, s_csep = 0;   /* (MANTRA 0.9.16: the USB audio output) */
     int alt0_ok = 0, iad_ok = 1, midi_ok = 0, dup_ok = 1, coll_ok = 0;
     uint8_t seen_if[16] = {0}, if_class[16] = {0}, if_sub[16] = {0};
     int cur_if = -1, cur_alt = -1, cur_neps = 0, got_eps = 0, ac_len_left = -1, ac_total = 0, ac_wt = -1;
@@ -89,10 +90,10 @@ static void test_descriptors(void)
             iad_n++;
             if (d[0] != 8 || d[2] + d[3] > 16)
                 iad_ok = 0;
-            if (iad_n == 1 && !(d[2] == 0 && d[3] == 3 && d[4] == 1))
-                iad_ok = 0;                            /* audio: IF 0..2 */
-            if (iad_n == 2 && !(d[2] == 3 && d[3] == 2 && d[4] == 2))
-                iad_ok = 0;                            /* CDC: IF 3..4 */
+            if (iad_n == 1 && !(d[2] == 0 && d[3] == 4 && d[4] == 1))
+                iad_ok = 0;                            /* audio: IF 0..3 (0.9.16: the output, IF 3) */
+            if (iad_n == 2 && !(d[2] == 4 && d[3] == 2 && d[4] == 2))
+                iad_ok = 0;                            /* CDC: IF 4..5 */
             break;
         case 4:
             if (cur_if >= 0 && got_eps != cur_neps)
@@ -113,6 +114,8 @@ static void test_descriptors(void)
             break;
         case 5:
             got_eps++;
+            if (d[2] == 0x04)                           /* (0.9.16) the output: isochronous adaptive, IF 3 alt 1 */
+                s_iso = d[0] == 9 && d[3] == 0x09 && le16(d + 4) == SPK_MAXP && d[6] == 1 && cur_alt == 1 && cur_if == 3;
             if (d[2] == 0x84) {
                 iso_ok = d[0] == 9 && d[3] == 0x05 && le16(d + 4) == UA_MAXF * 4u && le16(d + 4) <= 1023u &&
                          d[6] == 1 && cur_alt == 1 && if_sub[cur_if] == 2;
@@ -133,13 +136,22 @@ static void test_descriptors(void)
                     ncoll = d[7];
                     for (i = 0; i < ncoll && i < sizeof coll; i++)
                         coll[i] = d[8 + i];
+                } else if (d[2] == 2 && d[3] == 3) {
+                    s_it = d[0] == 12 && d[7] == 2 && le16(d + 8) == 3u && le16(d + 4) == 0x0101u;
+                } else if (d[2] == 3 && d[3] == 4) {
+                    s_ot = d[0] == 9 && le16(d + 4) == 0x0301u && d[7] == 3;
                 } else if (d[2] == 2) {
                     it_ok = d[0] == 12 && d[3] == 1 && d[7] == 2 && le16(d + 8) == 3u && le16(d + 4) != 0x0101u;
                 } else if (d[2] == 3) {
                     ot_ok = d[0] == 9 && d[3] == 2 && le16(d + 4) == 0x0101u && d[7] == 1;
                 }
             } else if (if_class[cur_if] == 1 && if_sub[cur_if] == 2) {   /* audio streaming */
-                if (d[2] == 1)
+                if (d[2] == 1 && cur_if == 3)
+                    s_asg = d[0] == 7 && d[3] == 3 && le16(d + 5) == 1u;
+                else if (d[2] == 2 && cur_if == 3)
+                    s_fmt = d[0] == 11 && d[3] == 1 && d[4] == 2 && d[5] == 2 && d[6] == 16 && d[7] == 1 &&
+                            (d[8] | d[9] << 8 | d[10] << 16) == 44100;
+                else if (d[2] == 1)
                     asg_ok = d[0] == 7 && d[3] == 2 && le16(d + 5) == 1u;
                 else if (d[2] == 2)
                     fmt_ok = d[0] == 14 && d[3] == 1 && d[4] == 2 && d[5] == 2 && d[6] == 16 && d[7] == 2 &&
@@ -147,7 +159,9 @@ static void test_descriptors(void)
             }
             break;
         case 0x25:
-            if (d[2] == 1 && if_sub[cur_if] == 2)
+            if (d[2] == 1 && if_sub[cur_if] == 2 && cur_if == 3)
+                s_csep = d[0] == 7 && d[3] == 0;
+            else if (d[2] == 1 && if_sub[cur_if] == 2)
                 csep_ok = d[0] == 7 && (d[3] & 1u);
             break;
         }
@@ -155,18 +169,18 @@ static void test_descriptors(void)
     }
     if (cur_if >= 0 && got_eps != cur_neps)
         eps_ok = 0;
-    coll_ok = ncoll == 2;
+    coll_ok = ncoll == 3;
     for (i = 0; i < ncoll && i < sizeof coll; i++)
         if (coll[i] >= 16 || if_class[coll[i]] != 1 || (if_sub[coll[i]] != 2 && if_sub[coll[i]] != 3))
             coll_ok = 0;
 
     check("descriptor lengths add up to wTotalLength", lens_ok && off == n);
-    check("bNumInterfaces = the interfaces present", c[4] == nif && nif == (CDC_SHOWN ? 5u : 3u));
+    check("bNumInterfaces = the interfaces present", c[4] == nif && nif == (CDC_SHOWN ? 6u : 4u));
     check("each interface setting has bNumEndpoints endpoints", eps_ok);
     check("endpoint addresses unique", dup_ok);
     check("AC header: UAC 1.00, length 8 + collection", ac_ok);
     check("AC header wTotalLength = the class-specific AC descriptors", ac_len_left == 0 && ac_total == ac_wt);
-    check("AC collection: the MIDI and audio streaming interfaces", coll_ok);
+    check("AC collection: the MIDI and both audio streaming interfaces", coll_ok);
     check("input terminal 1: 2 ch, L R, not USB streaming", it_ok);
     check("output terminal 2: USB streaming, source 1", ot_ok);
     check("AS alt 0 has no endpoint", alt0_ok);
@@ -175,7 +189,14 @@ static void test_descriptors(void)
     check("EP 0x84: isochronous async, 196 B (49 frames), every frame, alt 1", iso_ok && UA_MAXF == 49u);
     check("CS endpoint: sampling frequency control", csep_ok);
     check("MIDI bulk endpoints 0x01 / 0x81 unchanged", midi_ok == 2);
-    snprintf(name, sizeof name, "IADs: %s", CDC_SHOWN ? "audio IF 0-2, CDC IF 3-4" : "none");
+    check("(0.9.16) output: input terminal 3, USB streaming, 2 ch L R", s_it);
+    check("(0.9.16) output: output terminal 4, speaker, source 3", s_ot);
+    check("(0.9.16) output: AS general on IF 3, terminal 3, PCM", s_asg);
+    check("(0.9.16) output: type I, 2 ch, 16 bit, 44100 Hz only", s_fmt);
+    check("(0.9.16) output: EP 0x04 OUT isochronous adaptive, 196 B, IF 3 alt 1", s_iso);
+    check("(0.9.16) output: CS endpoint, no controls", s_csep);
+    check("(0.9.16) bcdDevice: + 0x08 for the output (hosts learn the new device)", (dv[12] & 0x0Fu) >= 8u);
+    snprintf(name, sizeof name, "IADs: %s", CDC_SHOWN ? "audio IF 0-3, CDC IF 4-5" : "none");
     check(name, iad_ok && iad_n == (CDC_SHOWN ? 2 : 0));
 }
 

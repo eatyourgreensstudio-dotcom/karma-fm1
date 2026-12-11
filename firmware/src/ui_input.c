@@ -139,6 +139,9 @@ static uint32_t keys_lit(void)
             m |= 1u << key_of_white(9);
         if (play_led())
             m |= 1u << key_of_white(15);
+        for (i = 0; i < 16u; i++)                  /* (3.2) the black keys, white 11..15: the drum sounds heard */
+            if (!((drum_mute >> i) & 1u))
+                m |= 1u << (i < 10u ? MIX_BLACK[i] : i < 15u ? key_of_white(i) : 1u);   /* (COWBELL: F#3) */
         return m;
     case LY_ERASE:                                 /* the sounds the pattern holds (NOTES: dim, the hits lit) */
         return (lights_notes ? 0u : erase_lanes(t)) | fm1_in.notes | (lights_notes ? keys_sounding(t) : 0u);
@@ -223,6 +226,8 @@ static void ui_leds(void)
     led_put(nl, panel.btn[B_PLAY], play_led() || (song.playing && !song.rec && ft_on) ||
                                       (ci_on && ci_u % BEAT_U < BEAT_U / 4u));   /* (the count-in's beats) */
     led_put(nl, panel.btn[B_REC], song.rec != 0u || ft_on || (rec_wait && ((fm1_ms / 125u) & 1u)) ||
+                                     (KARMA_SMP && (smp.on || (smp.arm && ((fm1_ms / 125u) & 1u)))) ||   /* (3.2: SAMPLE
+                                                         * records a take; blinks: armed) */
                                      (ui.hold_kind == 1u && ((fm1_ms / 60u) & 1u)));   /* blinks: armed; fast: clearing */
     if (ui.layer == LY_FX) {                       /* FX: OCT- / OCT+ lit while REV / ECHO THROW (2.6) */
         led_put(nl, panel.btn[B_OCTDN], (thr_req & 1u) != 0u);
@@ -754,6 +759,7 @@ static int layers_input(uint32_t note_edges, uint32_t *pressed, uint32_t home)
 {
     static uint8_t down[LY_COUNT], used[LY_COUNT];
     static uint32_t t0[LY_COUNT];
+    mix_f3_poll();                                        /* (3.2) GLO + F#3 held: MIDI LEARN */
     uint32_t l, now = fm1_ms, held = LY_PLAY, eat = 0;
     if (ly_lock != LY_PLAY) {
         uint32_t keep = 1u << panel.btn[B_PLAY] | 1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP];
@@ -921,6 +927,17 @@ static void holds_input(uint32_t pressed, uint32_t now_ms)
     uint32_t rec_down = (fm1_in.buttons & rb) != 0u, save_down = (fm1_in.buttons & sb) != 0u;
     if (on_song_page())
         rec_down = 0, pressed &= ~rb;                     /* (the song page: REC stores a section) */
+#if KARMA_SMP && FELUCCA_UAC_SPK
+    if ((pressed & rb) && !ui.home && !ui.menu && !is_drum(TSEL) && TSEL->engine == ENGI_SMP &&
+        cur_page()->fam == FAM_EDIT) {
+        ui_message(smp_rec_press(TSEL->p[P_E7]));       /* (3.2) SAMPLE's EDIT page: REC records the USB input into the
+                                                         * take (now, on the next bar, at a sound: SAMPLE 2's REC);
+                                                         * again: punch out */
+        pressed &= ~rb;
+        rec_on = 0;
+        ui.force = 1;
+    }
+#endif
     /* REC */
     if (pressed & rb) {
         eaten = (uint8_t)ft_owns_press();                 /* (the press closed a free take: seq.c) */

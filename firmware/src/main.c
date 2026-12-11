@@ -346,6 +346,8 @@ void fm1_cstart(void)
     uint32_t *s, *d, p3, src, wdt, boot_mode;
     fm1_time_init();
     fm1_core1_stop();                                   /* (KARMA_DUAL_CORE: CPU1 held before RAM is cleared) */
+    fm1_supplies_stock();                               /* (3.2, SLOOP 2.7) VDC14 1.60 V, SYSVDD 1.38 V, as M-VAVE's firmware:
+                                                         * both cores read the flash and SRAM right on every unit (fm1_sys.h) */
     fm1_reset_reason();
     p3 = fm1_boot.p3_rst;
     src = fm1_boot.rst_src;
