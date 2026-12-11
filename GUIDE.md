@@ -814,7 +814,7 @@ A 12-band vocoder on a SAMPLE track: the **words** are your take (and the live U
 | 3 **DRY** | how much of the take (and the mic) is heard under the vocoder; 0: only the vocoder |
 | 4 **MIX** | the vocoder's own level |
 
-The vocoder comes out of the SAMPLE track: its LEVEL, PAN, MUTE, effects sends and stem. Its settings belong to the FM-1, not to a project or a sound. It is the heaviest thing in KARMA: with very dense patterns, see [Troubleshooting](#troubleshooting).
+The vocoder comes out of the SAMPLE track: its LEVEL, PAN, MUTE, effects sends and stem. Its settings belong to the FM-1, not to a project or a sound. It is the heaviest thing in KARMA. With the vocoder on, a sampled drum kit (808, 909 …) leaves room for heavy sounds beside it; a HEX kit together with heavy sounds such as BOW STRING or OMINOUS and JUNO is more than the FM-1 can play on every step and will crackle (see [Troubleshooting](#troubleshooting)).
 
 **Where they come from:** ACID is Charles Vestal's TB-303 voice from X0X (after Open303); JUNO is PatttF's Juno-106 voice from FM-106 (after ultramaster's KR-106); PLAITS and ELEMENTS are built on Émilie Gillet's open-source code for Mutable Instruments. KARMA is not affiliated with or endorsed by Mutable Instruments. Licences: [LICENSING.md](LICENSING.md).
 
@@ -1233,6 +1233,7 @@ Save a backup with the editor first. Download M-VAVE's updater **M-UPGRADE** (m-
 | The USB audio input does not show | replug the FM-1; on a Mac keep USB SERIAL OFF and restart the FM-1; in Audacity: Transport → Rescan Audio Devices |
 | The USB recording is quiet | HOME menu → USB AUDIO = FULL, or MASTER up (STEMS are quiet on purpose: bring them up in the DAW) |
 | REC on a SAMPLE track records silence | the FM-1 must be the computer's (or the app's) sound **output**: the waveform on the EDIT page moves when it hears something. In Ableton after an aggregate change: Output Config, the FM-1's pair off and on |
+| Crackles with the VOCODER on | lighten the patch: a sampled kit (808, 909 …) instead of a HEX kit, or a lighter sound beside BOW STRING, OMINOUS or JUNO; or the vocoder's CARR OFF while you don't need it |
 | The SAMPLE take is gone | a take lives in memory only: switching off, installing a firmware and changing USB AUDIO clear it |
 | *STOP THE SONG FIRST* / *STOP FIRST* | that change (new project, song edit, flash write) waits until the transport is stopped |
 | *EMPTY SECTION: REC* | the section you asked for has nothing in it: save a loop into it first (SAVE + key 5–8) |
