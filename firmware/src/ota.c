@@ -266,9 +266,12 @@ static int ota_ufw(uint8_t *hdr, uint32_t *fl_off, uint32_t *fl_len, uint32_t *o
     return 0;
 }
 
+#ifndef KARMA_BT_COLD
+#define KARMA_BT_COLD            /* (the loader's build: no pool, felucca.c) */
+#endif
 static int ota_stage(void)                       /* steps 1..6; 0 = host said success */
 {
-    static uint8_t hdr[0x400], b[512], mine[512];
+    static uint8_t hdr[0x400], b[512] KARMA_BT_COLD, mine[512];
     uint32_t i, n, ota_off, ota_len, fl_off, fl_len, fl_crc, c, len, own, official;
     int rc;
     /* 1. UFW header + entry list */

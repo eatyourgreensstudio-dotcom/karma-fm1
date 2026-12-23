@@ -44,12 +44,14 @@ typedef struct {
     uint32_t etm[4];
     uint32_t early;                          /* consecutive crashes < 3 s after boot */
 } fm1_crash_t;
+extern const char fm1_fatal_stubs[];
+#ifndef FM1_IRQ_ONLY     /* (KARMA 3.3: a second unit, bt_radio.c, takes the attach helpers only; the crash records and
+                          * the fault path are the app's) */
 /* Not static: .noinit holds whatever the last run (or power-on) left, and a
  * file-local object would let the compiler assume its zero initial value and
  * fold the magic check away. */
 fm1_crash_t fm1_crash __attribute__((section(".noinit")));
 
-extern const char fm1_fatal_stubs[];
 static void fm1_fault(const fm1_crash_t *c);   /* application: report, then reset */
 
 /* DBG_MSG sources by core (SDK cpu/wl82/debug.c): read/write MMU, PC and write limits, bus-invalid fetch/read/write */
@@ -120,6 +122,8 @@ static int fm1_core1_fault_c(const uint32_t *f)   /* 1: handled, CPU0 resumes */
 #endif
 }
 
+#endif /* FM1_IRQ_ONLY */
+
 static void fm1_irq_init(void)
 {
     uint32_t i;
@@ -149,6 +153,7 @@ static void fm1_irq_attach(uint32_t n, void (*h)(void), uint32_t prio)   /* IRQs
     FM1_ICFG(n) = (FM1_ICFG(n) & ~(0xFu << sh)) | ((((prio & 7u) << 1) | 1u) << sh);
 }
 static void fm1_irq_mask(uint32_t n) { FM1_ICFG(n) &= ~(1u << ((n & 7u) * 4u)); }
+static void fm1_irq_unmask(uint32_t n) { FM1_ICFG(n) |= 1u << ((n & 7u) * 4u); }   /* (3.3, from fm1-base: Charles Vestal, MPL-2.0) */
 
 static void fm1_irq_enable_all(void)
 {
@@ -156,6 +161,7 @@ static void fm1_irq_enable_all(void)
     fm1_irq_on();
 }
 
+#ifndef FM1_IRQ_ONLY
 /* called from fm1_fatal_common (fm1_vec.S) with the saved frame:
  * f[0..15] r0..r15, f[16] reti, f[17] rete, f[18] retx, f[19] stub+6,
  * f[20] psr, f[21] icfg, f[22] usp, f[23] ssp, f[24] sp, f[25] interrupted rets */
@@ -188,3 +194,4 @@ void fm1_fault_c(uint32_t *f)
     for (;;)
         ;
 }
+#endif /* FM1_IRQ_ONLY */

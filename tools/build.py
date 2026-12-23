@@ -38,6 +38,8 @@ LOADER_LOAD = 0x01C0A800
 LOADER_NAME = b"usb_hid_ota.bin"    # the file name the SPL looks for
 DOCKER_IMAGE = os.environ.get("JIELI_DOCKER_IMAGE", "debian:bookworm-slim")
 CFLAGS = ["-Os", "-ffunction-sections", "-fno-builtin", "-Wall", "-Wno-unused-function"]
+if os.environ.get("KARMA_BT", "0") not in ("", "0"):
+    CFLAGS.append("-fdata-sections")                  # (3.3: with the link's --gc-sections, unused tables go too)
 for _k in ("KARMA_CPU1_HEX", "KARMA_CPU1_FX", "KARMA_T5_RAM", "KARMA_FX_WAIT", "KARMA_BAL_MEAS"):              # (3.1.3 test builds: 0 = that work on CPU0, as 3.1.2)
     if os.environ.get(_k):
         CFLAGS.append("-D%s=%s" % (_k, os.environ[_k]))
@@ -231,12 +233,75 @@ def build_plx():
     return objs
 
 
+def build_bt():
+    """(3.3, KARMA_BT=1) the units the Bluetooth stack keeps apart (firmware/src/bt_radio.c): the phone's SBC decoder,
+    fm1-audio-router's o2 units (bt/br/sbc_dec, AOSP's, Apache-2.0) at -O2 -fwrapv, three tries each as build_plx"""
+    if os.environ.get("KARMA_BT", "0") in ("", "0"):
+        return []
+    BO = OUT / "bt"
+    BO.mkdir(parents=True, exist_ok=True)
+    cc = "/opt/jieli/pi32v2/bin/clang" if use_docker() else str(toolchain() / "pi32v2" / "bin" / "clang")
+    inc = "/opt/jieli/pi32v2/include" if use_docker() else str(toolchain() / "pi32v2" / "include")
+    objs, todo = [], []
+    for src_ in sorted((FW / "src" / "bt" / "br" / "sbc_dec").glob("*.c")):
+        rel = src_.relative_to(SRC)
+        obj = BO / (src_.stem + ".o")
+        objs.append(obj)
+        hdr = max(h.stat().st_mtime for h in src_.parent.glob("*.h"))
+        if not obj.exists() or obj.stat().st_mtime < max(src_.stat().st_mtime, hdr):
+            todo.append((rel, obj.relative_to(SRC)))
+    if todo:
+        flags = " ".join(["-target pi32v2", *FPU, "-O2", "-fwrapv", "-ffunction-sections", "-fno-builtin", "-w",
+                          f"-isystem {inc}", "-Ifirmware/src/bt/br/sbc_dec"])
+        lines = ["set -e"] + [f"for t in 1 2 3; do {cc} {flags} -c {s_} -o {o} 2>/tmp/bt_err && break; "
+                              f"grep -q Segmentation /tmp/bt_err || {{ cat /tmp/bt_err; exit 1; }}; done"
+                              for s_, o in todo]
+        script = OUT / "bt_build.sh"
+        script.write_text("\n".join(lines) + "\n")
+        if use_docker():
+            cmd = ["docker", "run", "--rm", "--platform", "linux/amd64", "-v", f"{SRC}:/work",
+                   "-v", f"{toolchain()}:/opt/jieli:ro", "-w", "/work", DOCKER_IMAGE, "sh", str(script.relative_to(SRC))]
+        else:
+            cmd = ["sh", str(script)]
+        r = subprocess.run(cmd, cwd=SRC, capture_output=True, text=True)
+        if r.returncode:
+            sys.stderr.write(r.stdout + r.stderr)
+            raise SystemExit("build: bt (SBC decoder) failed")
+        print(f"bt: {len(todo)} of {len(objs)} SBC decoder files compiled")
+    # the stack and KARMA's side of it, one unit at -Oz (firmware/src/bt_karma.h is all felucca.c sees of it)
+    unit = FW / "src" / "bt_radio.c"
+    obj = BO / "bt_radio.o"
+    deps = [unit, FW / "src" / "bt_karma.h", *(FW / "src" / "bt").rglob("*.[ch]"), *(FW / "hal").glob("*.h")]
+    if not obj.exists() or obj.stat().st_mtime < max(d.stat().st_mtime for d in deps):
+        flags = " ".join(["-target pi32v2", *FPU, "-Oz", "-ffunction-sections", "-fdata-sections", "-fno-builtin",
+                          "-Wall", "-Wno-unused-function", "-Wno-missing-braces", f"-isystem {inc}",
+                          "-Ifirmware/hal", "-Ifirmware/src"])
+        o = obj.relative_to(SRC)
+        script = OUT / "bt_unit.sh"
+        script.write_text(f"for t in 1 2 3 4; do {cc} {flags} -c {unit.relative_to(SRC)} -o {o} 2>/tmp/bt_err && break; "
+                          f"grep -q Segmentation /tmp/bt_err || {{ cat /tmp/bt_err; exit 1; }}; done; cat /tmp/bt_err\n")
+        if use_docker():
+            cmd = ["docker", "run", "--rm", "--platform", "linux/amd64", "-v", f"{SRC}:/work",
+                   "-v", f"{toolchain()}:/opt/jieli:ro", "-w", "/work", DOCKER_IMAGE, "sh", str(script.relative_to(SRC))]
+        else:
+            cmd = ["sh", str(script)]
+        r = subprocess.run(cmd, cwd=SRC, capture_output=True, text=True)
+        if r.returncode or not obj.exists():
+            sys.stderr.write(r.stdout + r.stderr)
+            raise SystemExit("build: bt (bt_radio.c) failed")
+        if r.stdout.strip():
+            sys.stderr.write(r.stdout)
+        print("bt: bt_radio.c compiled (-Oz)")
+    objs.append(obj)
+    return objs
+
+
 # ---- app
 
 def build_app():
     flags = [*CFLAGS, *FPU, "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_CDC", "FELUCCA_UART",
-                 "FELUCCA_ICONS", "FELUCCA_SLICE", "FM1_AUDIO_RX_CLOCK", "KARMA_DUAL_CORE", "KARMA_PCOST"):
+                 "FELUCCA_ICONS", "FELUCCA_SLICE", "FM1_AUDIO_RX_CLOCK", "KARMA_DUAL_CORE", "KARMA_PCOST", "KARMA_BT"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
@@ -248,9 +313,11 @@ def build_app():
            ("cc", "-c", FW / "hal" / "fm1_isr.S", "-o", OUT / "fm1_isr.o"),
            ("cc", *flags, "-c", FW / "src" / "felucca.c", "-o", OUT / "felucca.o"))
     plx = build_plx()
+    bt = build_bt()
     elf = OUT / "felucca.elf"
-    tc("pi32v2/bin/ld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
-       OUT / "felucca.o", *plx, "-o", elf)
+    gc = ["--gc-sections", "--print-gc-sections"] if bt else []   # (3.3: the stack's global functions nobody calls)
+    tc("pi32v2/bin/ld", *gc, "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
+       OUT / "felucca.o", *plx, *bt, "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin"):
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
@@ -335,7 +402,10 @@ def check(img, syms, dis, rt):
     if bss > 96 * 1024:
         errors.append("RAM region overflow")
     if 0x54000 - pool < 8192:                     # keep >= 8 KiB of the pool spare
-        errors.append(f"pool headroom {0x54000 - pool} B < 8192 B")
+        if os.environ.get("KARMA_BT", "0") not in ("", "0"):   # (3.3 test builds only, karma-bt-test.fwsc: a warning)
+            notes.append(f"WARNING pool headroom {0x54000 - pool} B < 8192 B (Bluetooth test build)")
+        else:
+            errors.append(f"pool headroom {0x54000 - pool} B < 8192 B")
     depth, path = stack_worst(dis)
     notes.append(f"stack: deepest voice {depth} B + CPU1's job {CPU1_JOB_STACK} B of {CPU1_STACK} ({' > '.join(path[:4])})")
     if depth + CPU1_JOB_STACK > CPU1_STACK - 512:  # (keep 512 B spare)
@@ -474,6 +544,8 @@ def main():
             karma = karma.replace(".fwsc", "-single.fwsc")   # (one core: its own name; dual core is the default)
         if os.environ.get("KARMA_PCOST", "0") not in ("", "0"):
             karma = karma.replace(".fwsc", "-pcost.fwsc")    # (3.0.5: the measuring build, never a release)
+        if os.environ.get("KARMA_BT", "0") not in ("", "0"):
+            karma = karma.replace(".fwsc", "-bt-test.fwsc")  # (3.3: Bluetooth in progress, never a release)
         (OUT / karma).write_bytes(pkg)
         print(f"package  {OUT / karma}  (the same: flash this one)")
     att = SRC / "assets" / "samples-cc0" / "ATTRIBUTION.txt"

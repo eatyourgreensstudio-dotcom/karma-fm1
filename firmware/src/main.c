@@ -176,6 +176,9 @@ static void fm1_main(void)
     fm1_adc_init();
     panel_init();
     felucca_init();
+#if KARMA_BT
+    karma_bt_boot();                                    /* (3.3) the radio started before CPU1 is (bt_radio.c) */
+#endif
 #if KARMA_DUAL_CORE
     if (!fm1_core1_barred())                            /* (retired earlier this session: one core until power-off) */
         fm1_multicore_start();                          /* CPU1 up: a bounded handshake, else one core */
@@ -208,9 +211,16 @@ static void fm1_main(void)
         settings_save();
     }
     healthy_since = fm1_ms;                             /* (no 0.9 s for a logo any more: the boot animation, 2026-10-28) */
+#if KARMA_BT
+    if (karma_bt_on(1) == 0)                            /* (3.3 test build: on at boot, pairing: "FM-1" on the phone) */
+        karma_bt_pair(1);
+#endif
     for (;;) {
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
+#if KARMA_BT
+        karma_bt_poll();                                /* (3.3) the radio's receptions, the phone's SBC decoded */
+#endif
 #if KARMA_DUAL_CORE
         fm1_core1_poll();                               /* (a worker retired: one core until power-off) */
 #endif

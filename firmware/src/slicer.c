@@ -46,7 +46,18 @@ static const uint16_t SL_PAT[SL_NPAT] = {
 };
 static const uint8_t SL_DEN[6] = {2, 4, 8, 3, 6, 12};   /* P_SLRATE (N_SLDIV): a step = 1 / DEN beats */
 
+#if KARMA_BT
+/* (3.3) STUT's recordings lend their 32 KB to Bluetooth audio (bt_radio.c) while it is on: STUT pauses (no recording,
+ * no repeat; GATE works on), and the space is cleared before either takes it */
+uint8_t karma_bt_share[KARMA_BT_SHARE_BYTES] __attribute__((section(".pool"), aligned(32)));   /* (bt_karma.h) */
+volatile uint8_t karma_bt_owns;                 /* 1: Bluetooth's (bt_radio.c bt_take / bt_give) */
+_Static_assert(NTRK * SL_LEN * 2u == KARMA_BT_SHARE_BYTES, "STUT's space: as bt_karma.h");
+#define sl_buf ((int16_t (*)[SL_LEN])(void *)karma_bt_share)
+#define sl_bt_owns karma_bt_owns
+#else
+#define sl_bt_owns 0
 static int16_t sl_buf[NTRK][SL_LEN] __attribute__((section(".pool")));
+#endif
 typedef struct {
     uint32_t pos, len;           /* clock units into the step, its length */
     uint32_t base;               /* the step without swing (units) */
@@ -88,8 +99,8 @@ static void sl_enter(const track_t *t, sl_t *s)
     s->rp = 0;
     s->loop = 0;
     s->rec_on = 0;
-    if (mode != SL_STUT) {
-        s->rec = 0;                                 /* nothing old to repeat when STUT comes on */
+    if (mode != SL_STUT || sl_bt_owns) {
+        s->rec = 0;                                 /* nothing old to repeat when STUT comes on (or Bluetooth has it) */
     } else if (s->bit) {
         s->rec = 0;                                 /* a live step: record it */
         s->rec_on = 1;
@@ -110,6 +121,8 @@ static void sl_seg(const track_t *t, sl_t *s, int16_t *buf, int32_t *b, uint32_t
     int32_t tc = mode == SL_GATE && !s->bit ? depth : 0;           /* gate closure of this step */
     int32_t tn = mode == SL_GATE && !nbit ? depth : 0;             /* .. of the next one */
     int32_t tw = mode == SL_STUT && s->loop ? depth : 0;           /* repeat level */
+    if (sl_bt_owns)                                 /* (3.3) mid-step as Bluetooth takes the space: the repeat fades */
+        s->rec_on = 0, s->loop = 0, tw = 0;
     for (j = 0; j < m; j++) {
         int32_t x = b[j], y, tg = tc;
         uint32_t left = left0 - j;                  /* samples to the step end, >= 1 */

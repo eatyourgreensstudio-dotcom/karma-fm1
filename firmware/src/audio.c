@@ -56,6 +56,10 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
     if (!fx_stems)
         spk_mix(out, n);                                /* (3.2) the USB audio output: what the computer plays, after the
                                                          * input's tap (no loop back into a DAW) */
+#if KARMA_BT
+    karma_bt_mix(out, spk_stem[0], spk_stem[1], n < SPK_BLK ? n : SPK_BLK);   /* (3.3) a phone over Bluetooth: into
+                                                         * the output and the input's stems (SMP records, the VOCODER hears) */
+#endif
 #if KARMA_SMP
     smp_rec_block(spk_stem[0], spk_stem[1], n);         /* (3.2) SAMPLE's take: the input, as it records */
     voc_mic_take(spk_stem[0], spk_stem[1], n);          /* (3.2) the VOCODER's words: the mic, next block */

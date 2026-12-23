@@ -11,6 +11,15 @@
 /* (3.1.5) FM1_HOT: code TIMER5 runs every tick (10 kHz on CPU0: the key and LED scan, the USB audio packets) in RAM
  * (.ram_text), not in XIP through the cache: each tick fetched ~2 KB from the flash and pushed the engines' code out of
  * CPU0's cache. TIMER5 never runs while the flash is written (fm1_flash.h: interrupts off) */
+#ifndef KARMA_BT
+#define KARMA_BT 0               /* (3.3, in progress) Bluetooth audio in: a phone into the SMP track (bt_radio.c, bt/) */
+#endif
+#if KARMA_BT
+#include "bt_karma.h"            /* (3.3) the Bluetooth unit, built on its own (bt_radio.c) */
+#define KARMA_BT_COLD __attribute__((section(".pool")))   /* (3.3) seldom-used scratch out of .data/.bss, for the radio's state */
+#else
+#define KARMA_BT_COLD
+#endif
 #ifndef KARMA_T5_RAM
 #define KARMA_T5_RAM 1
 #endif

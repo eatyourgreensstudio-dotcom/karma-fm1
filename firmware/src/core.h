@@ -385,7 +385,11 @@ static int trk_silent(const track_t *t)
     return t->p[P_MUTE] || (song.solo && !((song.solo >> i) & 1u));
 }
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")   /* slot store before the index update */
+#if KARMA_BT
+volatile uint32_t fm1_ms;         /* (3.3: the Bluetooth unit reads it too, bt_radio.c) */
+#else
 static volatile uint32_t fm1_ms;  /* milliseconds since boot (TIMER4-based, TIMER5 ISR in main.c) */
+#endif
 /* Two early failed boots -> USB recovery; recovery reset -> mask-ROM UBOOT. */
 #include "bootguard.h"
 bootguard_t bootguard __attribute__((section(".noinit")));

@@ -668,7 +668,7 @@ static void draw_tracks(void)
 /* oscilloscope of the output, triggered on a rising zero crossing */
 static void graph_scope(uint16_t c)
 {
-    static int16_t snap[SCOPE_N];
+    static int16_t snap[SCOPE_N] KARMA_BT_COLD;
     uint32_t w = scope_w, i, trig = 0;
     int32_t py = 50, x, peak = 1500;
     for (i = 0; i < SCOPE_N; i++) {
