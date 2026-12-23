@@ -958,6 +958,16 @@ static int midi_part_default(const uint8_t *b)
 #define AG_PART (8u * NPART)
 _Static_assert(sizeof(persist_t) + sizeof(dsu_bank_t) + MIDI_PART + AG_PART <= ST_PAYLOAD_MAX, "the settings object fits");
 static uint8_t ag_saved[AG_PART];
+/* (KARMA 3.3) the Bluetooth pairings, after ACID GEN's part: bt_radio.c's record (KARMA's address, up to 4 phones with
+ * their link keys). Written only while a phone is paired (the MIDI and ACID GEN parts with it, as they are), by a
+ * Bluetooth build; any build reads the object with it (its other parts), a build without Bluetooth keeps it until it
+ * next writes the settings. A KARMA before 3.3 takes such an object for one without SYN kits */
+#define BT_PART 176u
+_Static_assert(sizeof(persist_t) + sizeof(dsu_bank_t) + MIDI_PART + AG_PART + BT_PART <= ST_PAYLOAD_MAX, "the settings object fits");
+#if KARMA_BT
+_Static_assert(BT_PART == KARMA_BT_REC, "the pairings' record (bt_karma.h)");
+static uint8_t bt_saved[BT_PART + 1u];              /* as flash has it; [BT_PART]: 1 = written */
+#endif
 static void ag_part_fill(uint8_t *b)
 {
     uint32_t k, i;
@@ -1014,7 +1024,7 @@ static void midi_part_read(const uint8_t *b, uint32_t n)
 }
 static int settings_write(const persist_t *p)
 {
-    uint8_t mp[MIDI_PART + AG_PART];
+    uint8_t mp[MIDI_PART + AG_PART + BT_PART];
     uint32_t n3;
     if (!dsu_valid(&dsu))
         dsu_defaults();
@@ -1024,8 +1034,16 @@ static int settings_write(const persist_t *p)
      * kits included; with it, it takes the object for one without them); (3.1.5) ACID GEN's after it while not its own
      * defaults */
     n3 = !ag_part_default(mp + MIDI_PART) ? MIDI_PART + AG_PART : midi_part_default(mp) ? 0u : MIDI_PART;
+#if KARMA_BT
+    if (karma_bt_rec_fill(mp + MIDI_PART + AG_PART))   /* (3.3) a phone paired: the pairings, after the rest */
+        n3 = MIDI_PART + AG_PART + BT_PART;
+#endif
     if (st_save3(OBJ_SETTINGS, p, sizeof *p, &dsu, sizeof dsu, mp, n3))
         return -1;
+#if KARMA_BT
+    memcpy(bt_saved, mp + MIDI_PART + AG_PART, BT_PART);
+    bt_saved[BT_PART] = n3 == MIDI_PART + AG_PART + BT_PART;
+#endif
     dsu_dirty = 0;
     ag_dirty = 0;
     memcpy(midi_saved, mp, sizeof midi_saved);
@@ -1042,15 +1060,22 @@ static void dsu_boot(void)                          /* the SYN kits (and the MID
         ml_tab[k] = 0;
     if (st_current(OBJ_SETTINGS, &h) >= 0 &&
         (h.len == len || h.len == len + 2u * ML_N || h.len == len + 2u * ML_N + 4u || h.len == len + MIDI_PART ||
-         h.len == len + MIDI_PART + AG_PART) &&
+         h.len == len + MIDI_PART + AG_PART || h.len == len + MIDI_PART + AG_PART + BT_PART) &&
         dsu_valid((const dsu_bank_t *)(st_buf + sizeof(persist_t)))) {
         memcpy(&dsu, st_buf + sizeof(persist_t), sizeof dsu);
         for (k = 0; k < DSU_N; k++)
             dsu_fix_kit(&dsu.k[k]);
         if (h.len > len)
             midi_part_read(st_buf + len, h.len - len > MIDI_PART ? MIDI_PART : h.len - len);
-        if (h.len == len + MIDI_PART + AG_PART)
+        if (h.len >= len + MIDI_PART + AG_PART)
             ag_part_read(st_buf + len + MIDI_PART);  /* (3.1.5) */
+#if KARMA_BT
+        if (h.len == len + MIDI_PART + AG_PART + BT_PART) {   /* (3.3) the pairings: to bt_radio.c before the radio */
+            karma_bt_rec_load(st_buf + len + MIDI_PART + AG_PART);
+            memcpy(bt_saved, st_buf + len + MIDI_PART + AG_PART, BT_PART);
+            bt_saved[BT_PART] = 1;
+        }
+#endif
         drch_seed = h.len == len;
     }
     ag_part_fill(ag_saved);                          /* (3.1.5: as flash has them) */
@@ -1084,8 +1109,16 @@ static void settings_save(void)
         uint8_t mp[MIDI_PART], ag[AG_PART];
         midi_part_fill(mp);
         ag_part_fill(ag);
+        int same_bt = 1;
+#if KARMA_BT
+        {
+            uint8_t bt[BT_PART];
+            int on = karma_bt_rec_fill(bt);
+            same_bt = on == bt_saved[BT_PART] && (!on || !memcmp(bt, bt_saved, sizeof bt));
+        }
+#endif
         if (!memcmp(&p, &persist_saved, sizeof p) && !memcmp(mp, midi_saved, sizeof mp) && !dsu_dirty &&
-            !memcmp(ag, ag_saved, sizeof ag))
+            !memcmp(ag, ag_saved, sizeof ag) && same_bt)
             return;                                /* unchanged: no erase cycle */
     }
     if (settings_write(&p) == 0)
@@ -1286,6 +1319,10 @@ static void sections_flush(void)                        /* main loop */
     }
     if (dsu_dirty)                                      /* a HEX kit edited (ui_studio.c hex_ui_sync): kept when quiet */
         settings_later = 1;
+#if KARMA_BT
+    if (karma_bt_rec_new())                             /* (3.3) a phone paired (or forgotten): kept when quiet */
+        settings_later = 1;
+#endif
     if (ag_dirty) {                                     /* (3.1.5) ACID GEN's settings turned: kept when quiet, as those */
         ag_dirty = 0;
         settings_later = 1;

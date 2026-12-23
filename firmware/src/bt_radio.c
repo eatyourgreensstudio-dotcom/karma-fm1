@@ -85,12 +85,59 @@ static int bt_trims(struct ble_rf_trims *t) { *t = BT_TRIMS; fm1_rf_cal_on = 1; 
 #include "bt/br/bt_inq.c"
 
 /* ---- KARMA's side (fm1-audio-router bt_receiver_device.c, one source) ---------------------------------------------- */
-/* what is kept: our BR/EDR address and the remembered phones with their link keys, in bta (bta_mem.c). (3.3 in
- * progress: RAM only, a pairing is lost at power-off; the flash store comes with the settings, through storage.c) */
+/* what is kept: our BR/EDR address and the remembered phones with their link keys, in bta (bta_mem.c), saved with
+ * the settings (project.c, when quiet). The record: "KB", version 1, own_set, our address (6), nmem, 0, then the
+ * BTA_MEMS phones (address 6, bonded, link key 16, name 17), zeros to KARMA_BT_REC */
+#define BT_REC_MEM 12u
+#define BT_REC_ONE 40u
+_Static_assert(BT_REC_MEM + BTA_MEMS * BT_REC_ONE <= KARMA_BT_REC, "the pairings' record");
+static uint8_t rec_new;
 static void bt_keep_poll(void)
 {
-    if (bta.key_new)
-        bta.key_new = 0;                                /* (the store's cue: a new link key) */
+    if (bta.key_new) {                                  /* (the store's cue: an address or a link key changed) */
+        bta.key_new = 0;
+        rec_new = 1;
+    }
+}
+int karma_bt_rec_new(void)
+{
+    int n = rec_new;
+    rec_new = 0;
+    return n;
+}
+int karma_bt_rec_fill(uint8_t *b)
+{
+    uint32_t i, any = 0;
+    memset(b, 0, KARMA_BT_REC);
+    b[0] = 'K', b[1] = 'B', b[2] = 1u, b[3] = bta.own_set;
+    memcpy(b + 4, bta.own, 6);
+    b[10] = bta.nmem;
+    for (i = 0; i < bta.nmem && i < BTA_MEMS; i++) {
+        uint8_t *m = b + BT_REC_MEM + i * BT_REC_ONE;
+        memcpy(m, bta.mem[i].addr, 6);
+        m[6] = bta.mem[i].bonded;
+        memcpy(m + 7, bta.mem[i].lk, 16);
+        memcpy(m + 23, bta.mem[i].name, 17);
+        any |= bta.mem[i].bonded;
+    }
+    return bta.own_set && any;
+}
+void karma_bt_rec_load(const uint8_t *b)
+{
+    uint32_t i;
+    if (b[0] != 'K' || b[1] != 'B' || b[2] != 1u || b[3] != 1u || b[10] > BTA_MEMS)
+        return;                                         /* (not ours, or nothing kept: a fresh address, no phones) */
+    memcpy(bta.own, b + 4, 6);
+    bta.own_set = 1;
+    bta.nmem = b[10];
+    for (i = 0; i < bta.nmem; i++) {
+        const uint8_t *m = b + BT_REC_MEM + i * BT_REC_ONE;
+        memcpy(bta.mem[i].addr, m, 6);
+        bta.mem[i].bonded = m[6] == 1u;
+        memcpy(bta.mem[i].lk, m + 7, 16);
+        memcpy(bta.mem[i].name, m + 23, 17);
+        bta.mem[i].name[16] = 0;
+    }
 }
 /* on: the radio up, listening for a phone (a known one reconnects; a new one only while pairing) -> 0, -1 failed */
 _Static_assert(BT_SH_RING + BTI_RING * sizeof(struct bti_rx) <= KARMA_BT_SHARE_BYTES, "Bluetooth's buffers: past STUT's space");

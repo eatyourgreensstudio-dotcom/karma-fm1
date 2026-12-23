@@ -16,3 +16,10 @@ int karma_bt_pairing(void);
 int karma_bt_connected(void);
 void karma_bt_poll(void);                              /* the main loop: receptions, the phone's SBC decoded */
 void karma_bt_mix(int32_t *out, int16_t *in_l, int16_t *in_r, uint32_t n);   /* the audio interrupt, n <= a block */
+/* the pairings, kept in the settings object's fourth part (project.c): KARMA's Bluetooth address and up to 4 phones
+ * with their link keys. load: at boot, before karma_bt_boot; fill: 1 = a phone is paired, the record in b; new: 1 once
+ * after a pairing (or a forgotten one) changed it */
+#define KARMA_BT_REC 176u
+void karma_bt_rec_load(const uint8_t *b);
+int karma_bt_rec_fill(uint8_t *b);
+int karma_bt_rec_new(void);
