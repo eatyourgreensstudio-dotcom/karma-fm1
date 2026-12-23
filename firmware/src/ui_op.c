@@ -181,7 +181,7 @@ static void op_trackbar(uint32_t *cache)
 }
 
 /* the characters as their scenes show them: pictures in flash (op_sprites.h, drawn by tools/gen_sprites.py),
- * 4 bits a pixel; (x0, y0): the top left, flip: mirrored, c: the track's colour */
+ * packed in runs of 4-bit pixels; (x0, y0): the top left, flip: mirrored, c: the track's colour */
 #include "op_sprites.h"
 #define OP_SKIN RGB(92, 84, 150)
 static uint8_t op_dim;                                  /* the next pictures dim (a muted, a silent track) */
@@ -190,16 +190,28 @@ static void op_sprite_wh(const uint8_t *d, int32_t w, int32_t h, int32_t x0, int
     const uint16_t lit[16] = {0, OP_PUR, OP_PUR_D, C_WHITE, c, TE_COL[1], TE_COL[3], TE_COL[0], C_BLACK, OP_SKIN};
     const uint16_t dim[16] = {0, OP_PUR_D, RGB(30, 26, 58), TE_G3, c, TE_DIM[1], TE_DIM[3], TE_DIM[0], C_BLACK, RGB(40, 36, 76)};
     const uint16_t *pal = op_dim ? dim : lit;
+    const uint8_t *p = d + 2 * h;                       /* (packed: the rows' runs follow the index, in order) */
     int32_t x, y;
     for (y = 0; y < h; y++)
-        for (x = 0; x < w; x += 2) {
-            uint32_t b = *d++, v = b & 15u;
+        for (x = 0; x < w;) {
+            uint32_t b = *p++, n = (b >> 4) + 1u, v = b & 15u;
             if (v)
-                cv_pset(x0 + (flip ? w - 1 - x : x), y0 + y, pal[v]);
-            v = b >> 4;
-            if (v)
-                cv_pset(x0 + (flip ? w - 2 - x : x + 1), y0 + y, pal[v]);
+                for (; n; n--, x++)
+                    cv_pset(x0 + (flip ? w - 1 - x : x), y0 + y, pal[v]);
+            else
+                x += (int32_t)n;
         }
+}
+/* row y of a packed picture (op_sprites.h: the index, then the runs), w pixels of 0..15 into out */
+static void op_spr_row(const uint8_t *d, int32_t w, int32_t h, int32_t y, uint8_t *out)
+{
+    const uint8_t *p = d + 2 * h + (d[2 * y] | (uint32_t)d[2 * y + 1] << 8);
+    int32_t x = 0;
+    while (x < w) {
+        uint32_t b = *p++, n = (b >> 4) + 1u;
+        for (; n && x < w; n--)
+            out[x++] = (uint8_t)(b & 15u);
+    }
 }
 static void op_sprite(const uint8_t *d, int32_t x0, int32_t y0, int flip, uint16_t c)
 {
@@ -458,10 +470,13 @@ static void op_env_ghost(uint32_t trk_i, int32_t cx, int32_t bot, int32_t lvl)
         oh = h * k >> 8;
         bot -= 8 + lvl * 26 / 1000;
     }
+    uint8_t row[OP_SPR_W];
+    int32_t sy = -1;
     for (y = 0; y < oh; y++) {
-        const uint8_t *row = d + (uint32_t)((y << 8) / k) * (uint32_t)(w / 2);
+        if ((y << 8) / k != sy)
+            op_spr_row(d, w, h, sy = (y << 8) / k, row);
         for (x = 0; x < ow; x++) {
-            uint32_t sx = (uint32_t)((x << 8) / k), v = (row[sx >> 1] >> ((sx & 1u) * 4u)) & 15u;
+            uint32_t v = row[(x << 8) / k];
             if (v)
                 cv_pset(cx - ow / 2 + x, bot - oh + y, pal[v]);
         }
@@ -799,10 +814,13 @@ static void op_sprite_scaled(uint32_t ti, int32_t cx, int32_t fy, uint16_t c)
     int32_t k = ti == 2u ? 184 : 142, ow = w * k >> 8, oh = h * k >> 8, x, y;   /* of 256 */
     if (ti == 2u)
         fy -= 4;                                    /* (the saucer hovers) */
+    uint8_t row[OP_SPR_W];
+    int32_t sy = -1;
     for (y = 0; y < oh; y++) {
-        const uint8_t *row = d + (uint32_t)((y << 8) / k) * (uint32_t)(w / 2);
+        if ((y << 8) / k != sy)
+            op_spr_row(d, w, h, sy = (y << 8) / k, row);
         for (x = 0; x < ow; x++) {
-            uint32_t sx = (uint32_t)((x << 8) / k), v = (row[sx >> 1] >> ((sx & 1u) * 4u)) & 15u;
+            uint32_t v = row[(x << 8) / k];
             if (v)
                 cv_pset(cx - ow / 2 + x, fy - oh + 1 + y, pal[v]);
         }
