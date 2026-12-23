@@ -353,6 +353,9 @@ static int proj_from_v3(project_t *q, const project_v3_t *v3, int n)
     return 1;
 }
 
+#ifndef KARMA_BT_COLD
+#define KARMA_BT_COLD            /* (the host tests: no felucca.c) */
+#endif
 static project_v3_t proj_v3_tmp KARMA_BT_COLD;               /* (formats 1, 2: through format 3) */
 /* a format 2 project (n bytes in *v2) -> slot q as format 5 */
 static int proj_from_v2(project_t *q, const project_v2_t *v2, int n)

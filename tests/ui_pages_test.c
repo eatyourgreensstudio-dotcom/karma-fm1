@@ -1077,7 +1077,7 @@ int main(int argc, char **argv)
             for (x = 0; nm[x]; x++) if (nm[x] == ' ') nm[x] = '-';
             ppm(nm);
             snprintf(nm, sizeof nm, "visualiser %2u %-12s draws (%u px lit)", st + 1u, VIS_NAME[st], lit);
-            check(lit > (st == 3u ? 400u : 1500u) && vis_style == st, nm);   /* (Lissajous: points) */
+            check(lit > 1500u && vis_style == st, nm);
             encs[panel.enc[EN_SELECT]] = 1; frame();
         }
         {   /* MASTER at 0: silence out, the picture as if MASTER were all the way up */
@@ -1091,11 +1091,10 @@ int main(int argc, char **argv)
             check(op < 64u && pk > 2000u && lit > 1500u, "visualiser: MASTER at 0: no sound, the picture as at full volume");
             song.master_q12 = m0; frames(4);
         }
-        check(vis_style == 0u, "visualiser: SELECT goes round (11 -> 1)");
-        encs[panel.enc[EN_SELECT]] = -1; frames(2);
-        check(vis_style == 10u && (lights_word() >> 17 & 15u) == 10u, "visualiser: SELECT left: OSCILLOSCOPE (11), kept in the settings word");
-        lights_from_word(lights_word());
-        check(vis_style == 10u, "visualiser: the style read back");
+        {   int16_t bpm = song.g[G_BPM];                /* (KARMA 3.3: TAPE only) SELECT on it: nothing */
+            encs[panel.enc[EN_SELECT]] = -1; frames(2);
+            check(vis_style == 0u && vis_shown() && song.g[G_BPM] == bpm, "visualiser: TAPE only, SELECT does nothing");
+        }
         { int16_t bpm = song.g[G_BPM], lv = trk[0].p[P_LEVEL];
           encs[panel.enc[EN_K2]] = 5; frame();
           check(trk[0].p[P_LEVEL] == lv && song.g[G_BPM] == bpm, "visualiser: KNOB 2 (the hidden TRACKS screen) edits nothing, SELECT is not the tempo"); }
@@ -1111,6 +1110,22 @@ int main(int argc, char **argv)
         transport_req = 2; frames(4);
         for (j = 0; j < NTRK; j++) steps_clear(&trk[j]);
         vis_style = 0; song.sel = 0; go_home(); frames(20);
+    }
+    {   /* (KARMA 3.3) HOME's screen saver: a minute with nothing touched, the TAPE; what wakes it does nothing else */
+        uint32_t pg = ui.page, sel = song.sel;
+        frames(30);
+        check(!vis_shown() && !vis_saver, "screen saver: not after half a second");
+        ui_input_ms = fm1_ms - SAVER_MS - 1u; frames(2);
+        check(vis_shown() && vis_saver && !vis_on, "screen saver: TAPE after a minute idle on HOME");
+        tap(B_LFO); frames(2);
+        check(!vis_shown() && !vis_saver && ui.page == pg && song.sel == sel, "screen saver: a button wakes it, and does nothing else");
+        ui_input_ms = fm1_ms - SAVER_MS - 1u; frames(2);
+        tap(B_HOME); frames(4);
+        check(!vis_shown() && !vis_on && !ui.menu, "screen saver: HOME wakes it to HOME (not the visualiser)");
+        ui_input_ms = fm1_ms - SAVER_MS - 1u; frames(2);
+        encs[panel.enc[EN_K2]] = 5; { int16_t lv = trk[song.sel].p[P_LEVEL]; frames(2);
+        check(!vis_shown() && trk[song.sel].p[P_LEVEL] == lv, "screen saver: a knob wakes it, the turn edits nothing"); }
+        go_home(); frames(4);
     }
 
     {   /* 2.6, after Felucca 1.4 / 1.5 (Leo Kuroshita): STEP LEN, SEQ VEL, the drum mutes (EDIT + a black key), MIDI

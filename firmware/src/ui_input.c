@@ -990,6 +990,14 @@ static void ui_input(void)
     enc_hold = 0;                                       /* (panel.c: every knob readable again this pass) */
     if (pressed || notes)
         ui_input_ms = fm1_ms;
+    if (vis_saver) {                                    /* the screen saver (ui_draw.c): what wakes it does nothing
+                                                         * else (a key still plays) */
+        for (k = 0; k < NE; k++)
+            panel_enc(k);                               /* (a turn: ui_input_ms, and it wakes) */
+        if ((pressed >> panel.btn[B_HOME]) & 1u)
+            home_eat = 1;                               /* (its tap, on release, is eaten) */
+        pressed = 0;
+    }
     pc_poll();                                          /* MIDI Program Change: a sound (2.6, ui.c) */
     midi_chan_fix();                                    /* GLO > MIDI: no channel on two tracks (2.6, ui.c) */
     ml_poll();                                          /* MIDI LEARN: a CC came for the picked parameter (2.6) */
@@ -1122,10 +1130,9 @@ static void ui_input(void)
     }
     if ((s = panel_enc(EN_ALGO)) != 0 && !ft_on)     /* ALGORITHM: the selected track, on every page (not in a take) */
         track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
-    if (vis_shown() && !rec_wait && !ft_on) {           /* the visualiser: SELECT its style; KNOB 1..4 (the TRACKS
-                                                         * screen's, out of sight) do nothing */
-        if ((s = panel_enc(EN_SELECT)) != 0)
-            vis_select(s);
+    if (vis_shown() && !rec_wait && !ft_on) {           /* the visualiser (TAPE only, KARMA 3.3): SELECT and KNOB 1..4
+                                                         * (the TRACKS screen's, out of sight) do nothing */
+        panel_enc(EN_SELECT);
         for (k = 0; k < 4u; k++)
             panel_enc(EN_K1 + k);
     }

@@ -666,6 +666,9 @@ static void draw_tracks(void)
 }
 
 /* oscilloscope of the output, triggered on a rising zero crossing */
+#ifndef KARMA_BT_COLD
+#define KARMA_BT_COLD            /* (the host tests: no felucca.c) */
+#endif
 static void graph_scope(uint16_t c)
 {
     static int16_t snap[SCOPE_N] KARMA_BT_COLD;
@@ -1038,6 +1041,11 @@ static void vis_draw(void);                     /* ui_vis.c */
 static int boot_draw(void);                     /* ui_vis.c: the boot animation */
 static int vis_shown(void);
 static uint8_t vis_on, vis_shown_last, vis_name_t;   /* the visualiser (ui_vis.c): on, drawn last frame, its name's time */
+/* (KARMA 3.3, 2026-12-23, Ariel: the reel-to-reel with its VU meters as HOME's screen saver) a minute with no button,
+ * key or knob on HOME: the visualiser's TAPE, whatever style HOME on HOME shows; a button, a key or a knob wakes it
+ * (the button and the turns that wake it do nothing else; a key still plays) */
+#define SAVER_MS 60000u
+static uint8_t vis_saver;
 static void ui_draw(void)
 {
     ui.frame++;
@@ -1104,6 +1112,13 @@ static void ui_draw(void)
         ui_timers();
         ui.force = 0;
         return;
+    }
+    if (vis_saver && fm1_ms - ui_input_ms < SAVER_MS) {  /* the screen saver: woken */
+        vis_saver = 0;
+    } else if (!vis_saver && !vis_on && fm1_ms - ui_input_ms >= SAVER_MS && !rec_wait && !ft_on && !ui.home &&
+               cur_page()->scope == SC_TRK) {
+        vis_saver = 1;                                  /* (HOME, idle: the tape) */
+        ui.force = 1;
     }
     if (vis_shown()) {                                  /* the visualiser over the TRACKS screen */
         vis_draw();

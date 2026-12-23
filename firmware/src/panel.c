@@ -133,7 +133,7 @@ static void lights_from_word(uint32_t w)
     usb_stems_set = (uint8_t)((w >> 29) & 1u);
     if (usb_stems_set)
         usb_full = 0;
-    vis_style = (uint8_t)(((w >> 17) & 15u) % 11u);   /* the visualiser (ui_vis.c); 0 in 2.3 = OSCILLOSCOPE */     /* menu USB SERIAL (usb.c usb_cdc_on, at the next start); 0 in 2.3 = OFF */
+    vis_style = 0;                                   /* (KARMA 3.3: TAPE only; bits 17..20 kept, unread) */   /* the visualiser (ui_vis.c); 0 in 2.3 = OSCILLOSCOPE */     /* menu USB SERIAL (usb.c usb_cdc_on, at the next start); 0 in 2.3 = OFF */
 }
 
 static void settings_save(void);              /* project.c: flash copy (FELUCCA_FLASH) */
