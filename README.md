@@ -16,7 +16,7 @@ Four tracks, a drum synth, a 64-step sequencer, generators that keep writing whi
 
 ---
 
-> **Status:** 3.1.6, running on a real FM-1. Install it from the browser with the [web installer](https://eatyourgreensstudio-dotcom.github.io/karma-fm1/webapp/installer/)
+> **Status:** 3.2, running on a real FM-1. Install it from the browser with the [web installer](https://eatyourgreensstudio-dotcom.github.io/karma-fm1/webapp/installer/)
 > (Chrome or Edge, a USB data cable); the same page puts the official firmware back. Never for sale, free forever.
 
 ## What's inside
@@ -28,7 +28,8 @@ Four tracks, a drum synth, a 64-step sequencer, generators that keep writing whi
 - **Sequencer.** 64 steps a track, chords of up to 4 notes, ratchets, accents, slides, chance, PLAY modes, a song arranger.
 - **Generators.** GEN writes every synth track's part on one KEY and chord PROGRESSION (SEQ > HARMONY): an acid bass, a voice-led line, a lead motif, evolving as they play. ACID GEN (TB-3PO), DRUM GEN (Grids maps, Euclid).
 - **Effects.** CLOUD granular send (built on Mutable Instruments' Clouds code), reverb, delay, punch-in effects.
-- **SAMPLE and VOCODER (3.2).** Record into the FM-1 over USB (a mic in your DAW, a loop, anything the computer plays), then play the take, slice it into a beat, or sing through a 12-band vocoder with a drone, chord or robot carrier.
+- **SAMPLE and VOCODER (3.2).** Record into the FM-1 over USB (a mic in your DAW, a loop, anything the computer plays) or from your phone over Bluetooth, then play the take, slice it into a beat, or sing through a 12-band vocoder with a drone, chord or robot carrier.
+- **Bluetooth (3.2).** One at a time, off until you turn it on: AUDIO, your phone plays into the FM-1, or MIDI, notes in and out without a cable ([guide](GUIDE.md#bluetooth-32)).
 - **USB.** Shows up as **FM-1 KARMA**: a class-compliant audio interface (stereo, or eight-channel STEMS: each track on its own, the effects and what comes in), a USB speaker the FM-1 records from, and MIDI in and out. The sequencer can play out as MIDI (one channel a track) and follow a DAW's clock and play button.
 - **Two cores.** The FM-1's second processor core renders tracks alongside the first, balanced as they play, so dense patterns and heavy engines stay clean.
 - **Screens.** OP-1-inspired pixel art drawn for KARMA: every track has a character that reacts to the notes.
@@ -59,6 +60,7 @@ KARMA is by Ariel Muchnik. It is a fork of [SLOOP](https://github.com/isod89/slo
 [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita, Hügelton Instruments. It uses code from
 [X0X](https://github.com/charlesvestal/fm1-x0x) (Charles Vestal), [FM-106](https://github.com/PatttF/fm-106) (PatttF), the dual-core
 audio of [Melodee](https://github.com/keremimo/melodee) (Kerem Kilic),
+the Bluetooth receiver of [fm1-audio-router](https://github.com/maxravedj/fm1-audio-router) (maxravedj) with the Bluetooth stacks of [Optimist](https://github.com/w0ts/optimist) (Henri David) and radio work by Charles Vestal,
 Mutable Instruments' [Plaits, Elements, Clouds and Grids](https://github.com/pichenettes/eurorack) (Émilie Gillet), the drum
 voices of the LXR-02 firmware (Erica Synths, GPL-3.0-only) and
 ideas and code from [JIANT FM](https://github.com/juanjiant-bit/JIANT) (Juan Jiant). Details: [LICENSING.md](LICENSING.md).

@@ -89,6 +89,7 @@ footer small { font-size: 11px; opacity: .8; }
 </p>
 
 <p class="keys" id="midistat" aria-live="polite">MIDI: switch on first</p>
+<p class="keys"><button id="mic" type="button" aria-pressed="false">Mic in: off</button> <span id="micstat" aria-live="polite">your microphone into the SAMPLE track, as the FM-1 takes a computer's audio over USB: put SAMPLE on a track, EDIT, then REC</span></p>
 <p class="keys"><button id="rec" type="button">● Record</button> <span id="recstat">the screen and the sound, as a video file</span></p>
 <p class="keys"><button id="psave" type="button">Save pattern</button> <button id="popen" type="button">Open pattern</button> <input id="pfile" type="file" accept=".fm1p,.bin,.json" hidden> <span id="pstat">a reload starts a new pattern: Save pattern keeps yours</span></p>
 <p class="keys"><button id="demo" type="button">Load demo pattern</button> <span>then press PLAY</span> · <a href="#" id="csopen" style="color:inherit">Cheat sheet: where everything is</a></p>
@@ -481,7 +482,8 @@ async function switchOn() {
     const [wasm] = await Promise.all([
       fetch("sloop.wasm", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`sloop.wasm: ${r.status}`); return r.arrayBuffer(); }),
       ac.audioWorklet.addModule("worklet.js?v=" + Date.now())]);
-    node = new AudioWorkletNode(ac, "felucca", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    audioCtx = ac;
+    node = new AudioWorkletNode(ac, "felucca", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
     node.connect(ac.destination);
     let warned = false;
     await new Promise((res, rej) => {
@@ -518,6 +520,38 @@ async function switchOn() {
     say("Could not start: " + (err && err.message || err) + ". A current Chrome, Edge, Firefox or Safari should work.");
   }
 }
+// ------------------------------------------------------------------ the mic (KARMA 3.2)
+// The browser's microphone into the worklet's input: the firmware takes it as the FM-1 takes what a computer plays
+// into it over USB (web_mic): SAMPLE records it (REC on its EDIT page), the VOCODER sings with it. Not played back
+// (no feedback through the speakers). The browser asks first; nothing leaves this page.
+let audioCtx = null, micStream = null, micSrc = null;
+const micBtn = document.getElementById("mic"), micStat = document.getElementById("micstat");
+async function micToggle() {
+  if (!node || !audioCtx) { micStat.textContent = "switch on first"; return; }
+  if (micStream) {
+    micSrc.disconnect();
+    micStream.getTracks().forEach((t) => t.stop());
+    micStream = micSrc = null;
+    send({ type: "mic", on: false });
+    micBtn.textContent = "Mic in: off";
+    micBtn.setAttribute("aria-pressed", "false");
+    micStat.textContent = "mic off";
+    return;
+  }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    micSrc = audioCtx.createMediaStreamSource(micStream);
+    micSrc.connect(node);
+    send({ type: "mic", on: true });
+    micBtn.textContent = "Mic in: on";
+    micBtn.setAttribute("aria-pressed", "true");
+    micStat.textContent = "mic on: the SAMPLE track's screen shows it coming in; EDIT, then REC to record a take";
+  } catch (err) {
+    micStream = micSrc = null;
+    micStat.textContent = "no mic: " + (err && err.message || err);
+  }
+}
+micBtn.addEventListener("click", micToggle);
 // ------------------------------------------------------------------ the pattern kept (2026-10-20)
 // The firmware's own project (web_proj_get: what plays, as the FM-1 saves it) every few seconds into this browser's
 // storage, back after a reload; SAVE PATTERN downloads it, OPEN PATTERN loads one (the FM-1's formats).

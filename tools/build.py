@@ -37,6 +37,11 @@ APP_SLOT = fm1pkg_make.APP_SLOT
 LOADER_LOAD = 0x01C0A800
 LOADER_NAME = b"usb_hid_ota.bin"    # the file name the SPL looks for
 DOCKER_IMAGE = os.environ.get("JIELI_DOCKER_IMAGE", "debian:bookworm-slim")
+# (3.2) Bluetooth is part of KARMA: KARMA_BT=1 unless told otherwise. It takes the room of the USB serial console, so a
+# Bluetooth build has none; KARMA_BT=0 builds one with the console and without Bluetooth (karma-nobt.fwsc)
+os.environ["KARMA_BT"] = "0" if os.environ.get("KARMA_BT", "1") in ("", "0") else "1"
+if os.environ["KARMA_BT"] == "1":
+    os.environ.setdefault("FELUCCA_CDC", "0")
 CFLAGS = ["-Os", "-ffunction-sections", "-fno-builtin", "-Wall", "-Wno-unused-function"]
 if os.environ.get("KARMA_BT", "0") not in ("", "0"):
     CFLAGS.append("-fdata-sections")                  # (3.3: with the link's --gc-sections, unused tables go too)
@@ -401,11 +406,9 @@ def check(img, syms, dis, rt):
     notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of 98304; pool {pool} B of {0x54000}")
     if bss > 96 * 1024:
         errors.append("RAM region overflow")
-    if 0x54000 - pool < 8192:                     # keep >= 8 KiB of the pool spare
-        if os.environ.get("KARMA_BT", "0") not in ("", "0"):   # (3.3 test builds only, karma-bt-test.fwsc: a warning)
-            notes.append(f"WARNING pool headroom {0x54000 - pool} B < 8192 B (Bluetooth test build)")
-        else:
-            errors.append(f"pool headroom {0x54000 - pool} B < 8192 B")
+    spare = 4096 if os.environ["KARMA_BT"] == "1" else 8192   # (3.2: with Bluetooth's state in it. All of it is laid out
+    if 0x54000 - pool < spare:                                # here, nothing grows at run time: the spare is for changes)
+        errors.append(f"pool headroom {0x54000 - pool} B < {spare} B")
     depth, path = stack_worst(dis)
     notes.append(f"stack: deepest voice {depth} B + CPU1's job {CPU1_JOB_STACK} B of {CPU1_STACK} ({' > '.join(path[:4])})")
     if depth + CPU1_JOB_STACK > CPU1_STACK - 512:  # (keep 512 B spare)
@@ -544,8 +547,8 @@ def main():
             karma = karma.replace(".fwsc", "-single.fwsc")   # (one core: its own name; dual core is the default)
         if os.environ.get("KARMA_PCOST", "0") not in ("", "0"):
             karma = karma.replace(".fwsc", "-pcost.fwsc")    # (3.0.5: the measuring build, never a release)
-        if os.environ.get("KARMA_BT", "0") not in ("", "0"):
-            karma = karma.replace(".fwsc", "-bt-test.fwsc")  # (3.3: Bluetooth in progress, never a release)
+        if os.environ["KARMA_BT"] == "0":
+            karma = karma.replace(".fwsc", "-nobt.fwsc")     # (3.2: without Bluetooth, never a release)
         (OUT / karma).write_bytes(pkg)
         print(f"package  {OUT / karma}  (the same: flash this one)")
     att = SRC / "assets" / "samples-cc0" / "ATTRIBUTION.txt"

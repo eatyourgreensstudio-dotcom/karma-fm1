@@ -12,7 +12,8 @@
  * (.ram_text), not in XIP through the cache: each tick fetched ~2 KB from the flash and pushed the engines' code out of
  * CPU0's cache. TIMER5 never runs while the flash is written (fm1_flash.h: interrupts off) */
 #ifndef KARMA_BT
-#define KARMA_BT 0               /* (3.3, in progress) Bluetooth audio in: a phone into the SMP track (bt_radio.c, bt/) */
+#define KARMA_BT 0               /* Bluetooth audio in and MIDI (bt_radio.c, bt/); tools/build.py builds KARMA with 1 (3.2),
+                                  * the host tests and the simulator without */
 #endif
 #if KARMA_BT
 #include "bt_karma.h"            /* (3.3) the Bluetooth unit, built on its own (bt_radio.c) */

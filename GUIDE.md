@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/logo/karma-logo.svg" alt="KARMA" width="420"></p>
 
-# KARMA 3.1 — The Complete Guide
+# KARMA 3.2 — The Complete Guide
 
 Everything KARMA does, every button, every combination, every page, in one place. This guide is written to be read from the top the first time, then used as a reference: the [cheat sheet](#26-cheat-sheet) at the end has every combination on one page.
 
@@ -53,7 +53,7 @@ The 11 black keys are F#3, G#3, A#3, C#4, D#4, F#4, G#4, A#4, C#5, D#5, F#5. The
 19. [The visualiser](#19-the-visualiser)
 20. [The HOME menu and the lights](#20-the-home-menu-and-the-lights)
 21. [MIDI](#21-midi)
-22. [USB audio](#22-usb-audio)
+22. [USB audio and Bluetooth](#22-usb-audio-and-bluetooth)
 23. [Your own samples and drum kits](#23-your-own-samples-and-drum-kits)
 24. [The web editor](#24-the-web-editor)
 25. [Backup, rescue, going back, troubleshooting](#25-backup-rescue-going-back-troubleshooting)
@@ -70,6 +70,8 @@ The 11 black keys are F#3, G#3, A#3, C#4, D#4, F#4, G#4, A#4, C#5, D#5, F#5. The
 **Updating** keeps your projects, presets, samples, kits and settings. The installer checks the package (SHA-256), KARMA's update loader checks it again (CRC) before it starts the new firmware, and a damaged package is refused before anything is written.
 
 **An FM-1 with M-VAVE's FM1 Open** (its USB name is "FM1 Community"): KARMA cannot be installed over it directly, and the installer writes nothing to it. Back up what you want to keep, put the official V15 back with M-VAVE's [FM1 Workbench](https://open.m-vave.com/fm1-workbench) in Chrome: **Update firmware → Restore original V15**, connect, confirm the backup, **Install original V15** (not the main update button: that one installs FM1 Open again), close that tab, then press **INSTALL** here. The installer recognises FM1 Open and shows these steps (3.1.3).
+
+**Before you go back to KARMA 3.1.6 or older** from 3.2, save a backup in the editor: if a phone was paired over Bluetooth, the older version can lose your SYN drum kits, your MIDI LEARN and your ACID GEN settings.
 
 **Before you go back to SLOOP** (which KARMA grew from), save a backup in the editor: SLOOP cannot read KARMA's projects, and KARMA's sounds do not exist there.
 
@@ -151,7 +153,7 @@ The layers are **FX** (punch-in effects), **EDIT** (erase), **ARP** (note repeat
 | **PLAY** | start / stop all tracks (in song mode: play the song). Works inside every layer | — |
 | **REC** | playing: record now / stop recording · stopped: arm (*rec ready*) · free take: close the loop · count-in: cancel | ~2 s: **clear the selected track** (a ring fills; let go before it is full and nothing happens) |
 | **SAVE** | on HOME or DRUM: the **SONG** screen · on the SONG screen: the **saved songs** (SONG 1–3) · elsewhere: the **SAVE pages** (the sound's presets, tools) | the **song layer** (sections A–D, chain, song mode, SONG REC) |
-| **HOME** | the **HOME** screen · on HOME: the **visualiser** (HOME again closes it) | 0.7 s: the **menu** (SCREEN, LIGHTS, AUDIO, SYSTEM); hold again to leave it |
+| **HOME** | the **HOME** screen · on HOME: the **visualiser** (HOME again closes it) | 0.7 s: the **menu** (SCREEN, LIGHTS, AUDIO, BT, SYSTEM); hold again to leave it |
 | **ENV** | ENV pages (ENV, ENV DEST) | — |
 | **LFO** | LFO pages (LFO, LFO 2, LFO DEST) | — |
 | **FX** | FX pages (FX, FILTER, SLICER, INSERT, INSERT 2, DLY, REV/CHO, CLOUD, CLOUD 2) | punch-in layer |
@@ -163,7 +165,7 @@ The layers are **FX** (punch-in effects), **EDIT** (erase), **ARP** (note repeat
 | **OCT− / OCT+** | synth track: octave down / up (−3 … +3) · both together: octave 0 | drum track: **ghost** (OCT−) / **hard** (OCT+) hits while held |
 | **ALGORITHM** | select track 1–4, on every screen (inside a layer it waits; not during a free take, on the SONG screen or in the menu) | — |
 | **PRESETS** | on HOME and the PRESETS page: the selected track's **sound** (its own engines' sounds, then your user presets for them) · drum track: the **kit** · on the DRUM screen: the kit | — |
-| **SELECT** | on HOME, inside a layer and on the REC screen: the **tempo** · on a page: previous / next page of its button (stops at the ends) · DRUM screen: grid ↔ kit · visualiser: the style · menu: the section | — |
+| **SELECT** | on HOME, inside a layer and on the REC screen: the **tempo** · on a page: previous / next page of its button (stops at the ends) · DRUM screen: grid ↔ kit · menu: the section | — |
 | **KNOB 1–4** | the four dials at the bottom of the screen | — |
 | **MASTER** | output volume (the visualiser ignores it) | — |
 
@@ -319,7 +321,7 @@ All seven layers at a glance:
 | **ARP** | roll | note repeat on the grid | RATE | — | — | — | ARP pages |
 | **SEQ** | steps | steps 1–16 of the page | SOUND / NOTE | DIV | SWING | LENGTH | SEQ pages |
 | **SEL** | key | the key of the song | CHORD | SCALE | KEYS | TRANSPOSE | SEL pages |
-| **GLO** | mix | 1–4 mute · 5–8 solo · 9 fill · 10 fill bar · 16 tap tempo | level 1 | level 2 | level 3 | level 4 | GLO pages |
+| **GLO** | mix | 1–4 mute · 5–8 solo · 9 fill · 10 fill bar · 11–15 and the black keys: mute one drum sound (3.2) · 16 tap tempo | level 1 | level 2 | level 3 | level 4 | GLO pages |
 | **SAVE** | song | 1–4 play A–D · 5–8 save A–D · 13 loop / song · 14 SONG REC · 16 song screen | — | — | — | — | song screen / SAVE pages |
 
 ### FX — punch
@@ -410,11 +412,14 @@ Details in [Key, scales, chords and CHORD+](#11-key-scales-chords-and-chord).
 | **GLO + key 9 (held)** | **fill** for as long as the key is held |
 | **GLO + key 10** | **fill bar**: the whole next bar plays as a fill (press again before the bar to cancel) |
 | **GLO + key 16** | **tap tempo** (two taps or more) |
-| **GLO + F#3** (the first black key, 2.6) | **MIDI LEARN** on / off; see [MIDI LEARN](#midi-learn-26) |
+| **GLO + a black key**, G#3 to F#5 (3.2) | **mute** / unmute **one drum sound**, 1–10: G#3 KICK · A#3 KICK 2 · C#4 SNARE · D#4 CLAP · F#4 HAT · G#4 OPEN HAT · A#4 PEDAL · C#5 RIM · D#5 SNARE 2 · F#5 LOW TOM |
+| **GLO + key 11–15** (3.2) | the same for sounds 11–15: HI TOM · CRASH · RIDE · SHAKER · CONGA |
+| **GLO + F#3**, a tap (3.2) | the same for sound 16: COWBELL |
+| **GLO + F#3 held** about a second (3.2; a tap before) | **MIDI LEARN** on / off; see [MIDI LEARN](#midi-learn-26) |
 | **GLO + KNOB 1–4** | the **levels** of tracks 1–4 |
 | **GLO + SELECT** | the tempo (also inside the visualiser) |
 
-The screen (MIX) shows the band on stage: each track's level as a podium, a red **M** on a muted track, a white **S** on a soloed one. Under it, the keys: a muted track's key is red; solo, *fill* and *bar* light while they act; **T** is tap tempo.
+The screen (MIX) shows the band on stage: each track's level as a podium, a red **M** on a muted track, a white **S** on a soloed one. Under it, the keys: a muted track's key is red; solo, *fill* and *bar* light while they act; **T** is tap tempo. A drum sound that is muted shows *off* in red on keys 11–15; the ones on the black keys are listed on the line above (*off: kick clap*). These are the same drum mutes as EDIT's: they work whatever track is selected, and stay on until you unmute the sound.
 
 **Keep the mixer on screen:** hold **GLO** for about 0.7 s without touching anything else, then let go: the mixer stays (GLO blinks), so the keys and knobs above work without holding GLO. Any other button (not PLAY, REC or the OCT buttons) closes it.
 
@@ -570,6 +575,7 @@ Tap **SEL** twice (or SEL, then SELECT) for **SEL 2**:
 | **GLO + KNOB 1–4** | levels of tracks 1–4 |
 | **HOME screen, KNOB 2** | the selected track's level (on a muted track: unmutes it) |
 | **GLO + keys 1–4 / 5–8** | mute / solo |
+| **GLO + the black keys, keys 11–15** (3.2) | mute one drum sound; see [GLO — mix](#glo--mix) |
 | **VOICE 2 page** | PAN and MUTE of a synth track |
 | **HOME screen, KNOB 4** | the selected track's pan |
 | **GLO → DRUMS** | the drum track's LVL, its reverb and (2.5) delay sends, and its MIDI channel |
@@ -667,7 +673,7 @@ Stop first (*STOP FIRST*). Save the current song before you load another if you 
 | Screen | How to get there | What it shows · what the knobs do |
 | --- | --- | --- |
 | **HOME** | tap **HOME** | the performance view: tempo and transport (REC, the four beats); a tape deck with the bar and the sections A–D (the one playing filled); the selected track's sound and engine (REC / SOLO / MUTE); a lane per track with its character, its steps, the playhead and its level. Dials: KNOB 1 **swing** (global) · KNOB 2 **level** (selected track; on a muted track: unmutes it) · KNOB 3 **steps** (its length) · KNOB 4 **pan** |
-| **Visualiser** | tap **HOME** on HOME | eleven full-screen visualisers; see [The visualiser](#19-the-visualiser) |
+| **Visualiser** | tap **HOME** on HOME | the tape machine, full screen; see [The visualiser](#19-the-visualiser) |
 | **Layer** | hold a layer button | 16 tiles (the white keys) and the four dials, in the layer's colour; FX: all 27 keys as a keyboard; GLO: the MIX screen |
 | **DRUM** (grid / kit) | tap **EDIT** or **SEQ** on HOME with the drum track | see [The DRUM screen](#the-drum-screen) |
 | **REC READY / FREE TAKE / COUNT-IN** | **REC** while stopped | the tracks, then **mode · length · start** on KNOB 1–3 (4-3-2-1 during a count-in); in a free take: the seconds and the loop it would make |
@@ -695,7 +701,7 @@ Tap a button to open its first page (or the last one you used); **tap it again**
 | | **LFO DEST** | PIT: vibrato | FLT: filter wobble | SHP: shape | AMP: tremolo |
 | **FX** | **FX** (sends) | DST drive | CHO chorus send | DLY delay send | REV reverb send |
 | | **FILTER** | FILT: one-knob filter of the track — left LP, right HP, centre OFF | — | — | — |
-| | **SLICER** | SLCR: OFF, GATE, STUT (stutter) | PAT: pattern 1–16 | RATE: 1/8, 1/16, 1/32, 8T, 16T, 32T | DEPTH |
+| | **SLICER** | SLCR: OFF, GATE, STUT (stutter; pauses while BLUETOOTH is AUDIO) | PAT: pattern 1–16 | RATE: 1/8, 1/16, 1/32, 8T, 16T, 32T | DEPTH |
 | | **INSERT** (2.6) | INSRT: OFF, SOFT, HARD, FOLD, FUZZ, CRUSH, PHASR, FLANG, CHOR | A | B | C (what A B C are depends on the type: see [Per track](#per-track)) |
 | | **INSERT 2** (2.6) | MIX: dry / wet | — | — | — |
 | | **DLY** (global) | TIME: 1/4, 1/8, 1/16, 1/32, 8T, 16T, 1/8D, 1/16D, 1/4D (2.6; at 60 BPM and below it stops at 1.49 s) | FDBK feedback | COLR colour (tone of the repeats) | MIX |
@@ -782,7 +788,7 @@ BOW, BLOW and OMIN play one note at a time. ENV → FLT and LFO → FLT move BRI
 
 ### SAMPLE: record into the FM-1 (3.2)
 
-The FM-1 has no microphone input, so the sound comes in **over USB**: the computer (or a phone with a USB-C cable) plays into the FM-1, and the FM-1 records it. A mic in your DAW, a loop, a vocal, anything the computer can play. See [The FM-1 hears too](#the-fm-1-hears-too-32) for the set-up.
+The FM-1 has no microphone input, so the sound comes in **over USB**, or from a phone [over Bluetooth](#bluetooth-32): the computer or phone plays into the FM-1, and the FM-1 records it. A mic in your DAW, a loop, a vocal, anything the computer can play. See [The FM-1 hears too](#the-fm-1-hears-too-32) for the set-up.
 
 **Put SAMPLE on a track:** on track 1, 2 or 3 turn **PRESETS** past the factory sounds and the user presets to **TAKE**, **TAKE CHOPS**, **TAKE 8THS**, **TAKE REVERSED** or **TAKE DOWN** (the same engine, set up five ways).
 
@@ -805,7 +811,7 @@ The FM-1 has no microphone input, so the sound comes in **over USB**: the comput
 
 ### The VOCODER (3.2)
 
-A 12-band vocoder on a SAMPLE track: the **words** are your take (and the live USB input, for talking through it), the **carrier** is the synth that sings them. On a track playing SAMPLE, tap **EDIT** a third time: **VOCODER**.
+A 12-band vocoder on a SAMPLE track: the **words** are your take (and the live input, USB or Bluetooth, for talking through it), the **carrier** is the synth that sings them. On a track playing SAMPLE, tap **EDIT** a third time: **VOCODER**.
 
 | KNOB | Does |
 | --- | --- |
@@ -901,28 +907,17 @@ The texture is saved with the project, and each song section (A–D) has its own
 
 ## 19. The visualiser
 
-On the HOME screen, **tap HOME**: the whole screen becomes a visualiser of what KARMA plays.
+On the HOME screen, **tap HOME**: the reel-to-reel tape machine from the HOME screen, full size. The reels turn and the tape runs while the song plays (still when stopped), with the bar, the sections A–D and two VU meters in dB with peak lamps.
 
 | Control | Does |
 | --- | --- |
-| **SELECT** | the next / previous style (its name shows a second; the last one is kept with the settings) |
 | **HOME**, or any page button | closes it |
 | keys, PLAY, REC, layers | work as ever (a held layer shows its screen, then the visualiser comes back) |
-| KNOB 1–4 | nothing (the tempo is GLO + SELECT meanwhile) |
+| SELECT, KNOB 1–4 | nothing (the tempo is GLO + SELECT meanwhile) |
 
-| # | Style | Shows |
-| --- | --- | --- |
-| 1 | **TAPE** | the home screen's reel-to-reel deck, big: the reels turn and the tape runs while the song plays (still when stopped), the bar, the sections A–D and two VU meters in dB with peak lamps |
-| 2 | **SPECTRUM** | 32 bands with falling caps |
-| 3 | **SPECTROGRAM** | the spectrum scrolling down, black → blue → green → yellow → white |
-| 4 | **LISSAJOUS** | the stereo image: the wider the cloud, the wider the sound |
-| 5 | **VU METERS** | tracks 1–4 in their colours and the mix, with peak holds |
-| 6 | **CIRCLE** | the wave round a ring that swells on every kick |
-| 7 | **LCD** | the tempo in seven-segment digits, bar and beat, four track meters |
-| 8 | **BOUNCE** | a ball per track, kicked up by its notes |
-| 9 | **ORBIT** | four planets turning in 1, 2, 4 and 8 beats round a sun that pulses with the mix |
-| 10 | **WIRES** | a string per track, set swinging by its notes |
-| 11 | **OSCILLOSCOPE** | the mix's wave, standing still |
+**Screen saver (3.2):** after a minute on HOME without touching a button or a knob, the tape machine comes up by itself. The button or knob that wakes it does nothing else; the keys always play.
+
+Up to 3.1.6 there were ten more styles (SPECTRUM, LISSAJOUS, OSCILLOSCOPE and others). They made room for Bluetooth.
 
 The visualiser sees the mix **as if MASTER were all the way up**: with MASTER turned down, even to 0, it still moves at full size. It costs the sound nothing.
 
@@ -930,13 +925,14 @@ The visualiser sees the mix **as if MASTER were all the way up**: with MASTER tu
 
 ## 20. The HOME menu and the lights
 
-**Hold HOME** (0.7 s) to open the menu; hold it again to close it. The menu is in four sections:
+**Hold HOME** (0.7 s) to open the menu; hold it again to close it. The menu is in five sections:
 
 | Section | KNOB 1 | KNOB 2 | KNOB 3 |
 | --- | --- | --- | --- |
 | **SCREEN** | **COLOR**: the screen palette (GREEN, AMBER, CYAN, RED, MONO…) | **ZOOM**: ON shows the value you touch large and white | — |
 | **LIGHTS** | **LIGHTS**: OFF, LOW, MID, HIGH | **KEYS**: OFF, C KEYS, WHITE KEYS, ALL KEYS | **NOTES**: OFF / ON |
-| **AUDIO** | **SPEAKER LOWCUT**: ON cuts the lows the small speaker cannot play (~110 Hz) | **USB AUDIO**: MASTER, FULL, STEMS (STEMS takes effect at the next start; see [USB audio](#22-usb-audio)) | **USB SERIAL**: OFF / ON (developers; takes effect at the next start) |
+| **AUDIO** | **SPEAKER LOWCUT**: ON cuts the lows the small speaker cannot play (~110 Hz) | **USB AUDIO**: MASTER, FULL, STEMS (STEMS takes effect at the next start; see [USB audio](#22-usb-audio-and-bluetooth)) | — |
+| **BT** (3.2) | **BLUETOOTH**: OFF, AUDIO, MIDI (from OFF it takes effect at the next start; see [Bluetooth](#bluetooth-32)) | **STATUS**: shown only: OFF, AT THE NEXT START, PAIRING / WAITING, CONNECTED | — |
 | **SYSTEM** | **HARDWARE CALIBRATION** (the knob selects it, OCT+ opens it) | **MIDI LEARN CLEAR** (2.6): how many CCs are learned; OCT+ forgets them all | **ABOUT**, the version (the knob selects it, OCT+ opens it) |
 
 | Control in the menu | Does |
@@ -970,7 +966,9 @@ If a button or knob does the wrong thing, HOME menu → SYSTEM → **HARDWARE CA
 - **The MIDI IN jack** (3.5 mm TRS on the FM-1): a keyboard or pad controller with a MIDI output, through a TRS-to-DIN MIDI adapter. If nothing plays, try the other type of adapter (type A / type B).
 - **USB**: a computer or phone (a DAW, a MIDI routing app) or a USB MIDI host box. A USB keyboard plugged straight into the FM-1 cannot work: both are USB devices, and a USB link needs a host.
 
-Both work at once.
+- **Bluetooth** (3.2), when it is set to MIDI: see [Bluetooth](#bluetooth-32).
+
+They all work at once.
 
 ### All the MIDI settings: GLO → MIDI, MIDI 2 and MIDI 3
 
@@ -1005,7 +1003,7 @@ IN and OUT are also on GLO → SYSTEM, next to SYNC (the clock), where they were
 - **MIDI out:** each track on its channel (CH1–CH4; by default 1, 2, 3 and 10 for the drums, each drum sound its own note). OUT starts on **KEYS**: to record the pattern itself into a DAW, set **OUT = SEQ**. Then a DAW track set to record the FM-1's MIDI on a track's channel gets the pattern as notes, or let KARMA drive another synth. Every note is ended, STOP ends whatever was still on, and notes that came in are never sent back (no MIDI loop).
 - **Clock in:** START plays from the top, CONTINUE carries on, STOP stops; the tempo follows the master's clock (24 pulses a beat), so KARMA cannot drift; when the pulses come unevenly over USB, KARMA closes the gap smoothly (never more than 1/8 faster or slower) instead of rushing or stopping. **Song position:** when the master jumps (you start the DAW from the middle, or move its play position), KARMA jumps with it: every track to that beat and, in song mode, to that section and bar. **In song mode, while the DAW's clock runs, the song starts again from the top when it ends**, exactly on the bar: Ableton sends no position when its loop goes back to the start, so make the DAW's loop as long as KARMA's song (and start it on bar 1) and they stay together, round after round. **Ableton Live (or any DAW):** SYNC = **USB**, and in the DAW's MIDI settings turn on *Sync* (clock) for the output **FM-1 KARMA**; pressing play in the DAW starts the FM-1 on the bar. When the clock stops for half a second, PLAY on the FM-1 plays at its own tempo again. A MIDI START during the REC count-in starts and records at once.
 - Switching IN, or a channel, releases any note still held: nothing is left hanging.
-- **Bluetooth MIDI** is not supported: KARMA never switches the radio on.
+- **Bluetooth MIDI** (3.2): notes and knobs in and out without a cable; see [Bluetooth](#bluetooth-32).
 
 ### MIDI CCs (2.5)
 
@@ -1031,16 +1029,16 @@ With **KNOBS = GM** (GLO → MIDI 3), the knobs of a MIDI controller set the sou
 
 Any knob of your controller onto any parameter of a track (after Felucca 1.5):
 
-1. **GLO + F#3** (the first black key): *LEARN: TURN A KNOB*; the top line shows **LEARN**.
+1. **GLO + F#3** (the first black key), **held about a second** (3.2; a tap mutes the cowbell): *LEARN: TURN A KNOB*; the top line shows **LEARN**.
 2. Turn the knob of KARMA you want (any page of the track, or LEVEL / PAN on HOME): *T1 CUT: SEND A CC*.
 3. Move the knob on your controller: *CC 21 = T1 CUT*. Go on with other knobs, as many as you like.
-4. **GLO + F#3** again: *LEARN DONE*.
+4. **GLO + F#3** held again: *LEARN DONE*.
 
 A learned CC sets that track's parameter whatever channel it comes on, and no longer does what the standard map gave it (a CC learned for one parameter is taken off the one it had before; up to 16 CCs). The CCs with a meaning of their own are never learned: bank select (0, 32), mod wheel (1), data entry (6, 38), expression (11), sustain (64), 96–101 and the channel modes (120–127). What is learned is a setting of the FM-1, kept through power-off and projects, and in the web editor's backups (restored with them, on this FM-1 or another); **HOME menu → SYSTEM → MIDI LEARN CLEAR**, OCT+, forgets it all.
 
 ---
 
-## 22. USB audio
+## 22. USB audio and Bluetooth
 
 On USB the FM-1 is also an audio input named **FM-1 KARMA** (the MIDI port has the same name): 44.1 or 48 kHz (the computer, phone or tablet picks), 16-bit stereo, class compliant, no driver. In your DAW, in Audacity or in a sampler app on your phone (with a USB-C cable or adapter) choose that input and record: you get the master output, exactly what the headphones play (after DUST, DUCK and FILT; the click and count-in too if they are on). MIDI, the editor and the installer keep working on the same cable.
 
@@ -1059,7 +1057,7 @@ On USB the FM-1 is also an audio input named **FM-1 KARMA** (the MIDI port has t
 | 5–6 | the effects return (reverb, delay, CLOUD), stereo |
 | 7–8 | **IN L, IN R** (3.2): what the computer plays into the FM-1 (see below), to hear your mic come back |
 
-Each stem is the track's dry sound at its level (left and right summed; what it sends to the effects comes back on 5–6), before MASTER and the master effects, about 15 dB below full scale so a loud part never clips: bring it up in the DAW. STEMS starts at the next start of the FM-1 (the computer sees a different device). The USB console (USB SERIAL) is off while STEMS is on.
+Each stem is the track's dry sound at its level (left and right summed; what it sends to the effects comes back on 5–6), before MASTER and the master effects, about 15 dB below full scale so a loud part never clips: bring it up in the DAW. STEMS starts at the next start of the FM-1 (the computer sees a different device).
 
 Close the HOME menu with **OCT−** to keep the setting through power-off.
 
@@ -1071,7 +1069,33 @@ The FM-1 is also a USB **output** (a speaker) named **FM-1 KARMA**, 16-bit stere
 - **A mic in Ableton Live:** an aggregate device with your audio interface (for the mic) and FM-1 KARMA; put the mic on a track, monitor IN, and send that track's output to the FM-1's two outputs. If the FM-1 hears nothing after you changed the aggregate, open Preferences → Audio → **Output Config** and switch the FM-1's pair off and on again.
 - **A phone:** a phone that can play to a USB audio device (most with USB-C) should play into the FM-1 over a USB-C cable; not every phone has been tried. An iPhone with a Lightning port needs Apple's *Lightning to USB 3 Camera Adapter* (a plain Lightning cable only charges).
 
-The first time, the computer sees the FM-1 as a slightly different device (MIDI + audio) and sets it up again. On macOS 13–15, keep **USB SERIAL** OFF (the default) or the audio input may not show.
+The first time, the computer sees the FM-1 as a slightly different device (MIDI + audio) and sets it up again.
+
+### Bluetooth (3.2)
+
+The FM-1 has a Bluetooth radio, and KARMA can use it for one thing at a time: **AUDIO** (a phone plays into the FM-1) or **MIDI** (the FM-1 is a wireless MIDI device). It is OFF until you turn it on, and while it is OFF the radio is never started.
+
+**Turn it on:** hold **HOME** → **BT** → **BLUETOOTH** (KNOB 1) = **AUDIO** or **MIDI**, and close the menu with **OCT−**. From OFF the row says *RESTART*: switch the FM-1 off and on. After that you can go between AUDIO and MIDI without a restart, and the FM-1 remembers the mode. **STATUS** shows whether something is connected.
+
+**AUDIO: your phone into the FM-1**
+
+1. In the phone's Bluetooth settings, choose **KARMA FM-1** and pair.
+2. Play something: it comes out of the FM-1's speaker and headphones, mixed with KARMA.
+3. Record it with a [SAMPLE track](#sample-record-into-the-fm-1-32) (EDIT, REC), or use it as the words of the [VOCODER](#the-vocoder-32).
+
+- The FM-1 remembers up to four phones, through power-off too. After a restart it may not reconnect by itself: tap **KARMA FM-1** on the phone.
+- What the phone plays is not sent to the computer over USB (record KARMA's take of it instead).
+- While BLUETOOTH is AUDIO, the SLICER's **STUT** (stutter) pauses: Bluetooth uses its memory. GATE works as ever.
+
+**MIDI: without a cable**
+
+- **On a Mac:** open **Audio MIDI Setup** → **Window → Show MIDI Studio** → the **Bluetooth** button → **KARMA FM-1** → **Connect**. It does *not* show in System Settings → Bluetooth. After the FM-1 restarts, connect it there again.
+- In your DAW it is the MIDI port **KARMA FM-1**. The port called **FM-1 KARMA** is the USB cable.
+- Channels, OUT and MIDI LEARN work as over USB. SysEx does not go over Bluetooth, so the editor, the installer and the screen reader need the USB cable.
+- Expect about 20 ms more delay than the cable, now and then up to 50. For playing and for knobs that is fine; for a DAW's clock, use the cable.
+- Tested with a Mac. Phones and tablets with Bluetooth MIDI should work, but have not been tried yet.
+
+**Not here:** AUDIO is a phone playing *into* the FM-1. KARMA does not send its sound to Bluetooth headphones or speakers.
 
 **Recording in Ableton Live**, in short: Preferences → Audio → Input Device **FM-1 KARMA** (or an aggregate device with your own interface); Preferences → Link, Tempo & MIDI → the **FM-1 KARMA** input with *Track* on (notes) and the output with *Sync* on (clock, with SYNC = USB on the FM-1); GLO → SYSTEM → OUT = **SEQ** to record the pattern as MIDI on channels 1, 2, 3 and 10.
 
@@ -1230,9 +1254,11 @@ Save a backup with the editor first. Download M-VAVE's updater **M-UPGRADE** (m-
 | Recorded notes move | KARMA quantises to the track's DIV: use 1/32, or nudge the step (SEQ + step + KNOB 4) |
 | Notes fade out on a dense part, drum tails end early, the CLOUD thins out | the processor is at its limit (heavy PLAITS models, ELEMENTS' OMINOUS and DARK DRONE, busy HEX drums, the CLOUD at a high density). Rather than crackle, KARMA lets go of what is heard least, each with a short fade: first some of the CLOUD's grains, then PLAITS MODAL's highest partials, then the oldest drum tails (never a kick, at least 3 drum sounds at once), then note tails that are already quiet; held notes only when the FM-1 is about to drop out (never the bass or lead) (3.1.3). They come back a second or two after the load drops. Lighten the load: mute a track you don't need (a muted track costs nothing, 3.1.3), fewer held notes, the CLOUD's DENS nearer noon, fewer long cymbals, a lighter PLAITS model (6OP, STRMC, STRNG, SPECH and PARTC are the heavy ones), OMINOUS or DARK DRONE with lighter sounds beside them. The CPU load: GLO → SYSTEM, KNOB 4 |
 | Nothing from the MIDI IN jack | try the other adapter type (A / B); check the channel (GLO → MIDI: CH1–CH4; MIDI 2: OTHER) and that GLO → MIDI 2 → IN is not CLOCK |
-| The USB audio input does not show | replug the FM-1; on a Mac keep USB SERIAL OFF and restart the FM-1; in Audacity: Transport → Rescan Audio Devices |
+| The USB audio input does not show | replug the FM-1, or restart it; in Audacity: Transport → Rescan Audio Devices |
 | The USB recording is quiet | HOME menu → USB AUDIO = FULL, or MASTER up (STEMS are quiet on purpose: bring them up in the DAW) |
 | REC on a SAMPLE track records silence | the FM-1 must be the computer's (or the app's) sound **output**: the waveform on the EDIT page moves when it hears something. In Ableton after an aggregate change: Output Config, the FM-1's pair off and on |
+| KARMA FM-1 is not in the Bluetooth list | HOME menu → BT: the mode must be on, and STATUS must not say *AT THE NEXT START* (switch the FM-1 off and on). A phone looks for AUDIO in its Bluetooth settings; a Mac finds MIDI only in Audio MIDI Setup → MIDI Studio → Bluetooth (3.2) |
+| STUT does nothing | BLUETOOTH is set to AUDIO: it uses STUT's memory. Set it to OFF or MIDI (3.2) |
 | Crackles with the VOCODER on | lighten the patch: a sampled kit (808, 909 …) instead of a HEX kit, or a lighter sound beside BOW STRING, OMINOUS or JUNO; or the vocoder's CARR OFF while you don't need it |
 | The SAMPLE take is gone | a take lives in memory only: switching off, installing a firmware and changing USB AUDIO clear it |
 | *STOP THE SONG FIRST* / *STOP FIRST* | that change (new project, song edit, flash write) waits until the transport is stopped |
@@ -1258,7 +1284,7 @@ Save a backup with the editor first. Download M-VAVE's updater **M-UPGRADE** (m-
 | OCT− / OCT+ | octave (both: 0) · drums: ghost / hard while held |
 | ALGORITHM | track |
 | PRESETS | the track's sounds · drum kit |
-| SELECT | tempo · pages · visualiser style · menu section |
+| SELECT | tempo · pages · menu section |
 
 ### Layers
 
@@ -1270,7 +1296,7 @@ Save a backup with the editor first. Download M-VAVE's updater **M-UPGRADE** (m-
 | **SEQ** | steps · black keys 1–4: page | SOUND / NOTE | DIV | SWING | LENGTH | OCT− / OCT+: page |
 | **SEQ + step** | more steps | drums: which sound · synths: NOTE | drums: LEVEL · synths: VEL | RATCHET | NUDGE | PRESETS lock · ALGORITHM lock parameter · OCT+ fill condition · OCT− clear nudge, locks, condition |
 | **SEL** | key of the song | CHORD | SCALE | KEYS | TRANSPOSE | — |
-| **GLO** | 1–4 mute · 5–8 solo · 9 fill · 10 fill bar · 16 tap tempo · F#3 MIDI LEARN | level 1 | level 2 | level 3 | level 4 | SELECT: tempo |
+| **GLO** | 1–4 mute · 5–8 solo · 9 fill · 10 fill bar · 11–15, black keys: mute one drum sound (F#3 a tap: cowbell) · 16 tap tempo · F#3 held: MIDI LEARN | level 1 | level 2 | level 3 | level 4 | SELECT: tempo |
 | **SAVE** | 1–4 play A–D (several: chain) · 5–8 save A–D · 13 loop / song · 14 SONG REC · 16 song screen | — | — | — | — | — |
 | **any layer + HOME** | lock it open | | | | | any other button unlocks |
 
@@ -1321,18 +1347,19 @@ Save a backup with the editor first. Download M-VAVE's updater **M-UPGRADE** (m-
 | MIDI in / out, the other channels, the bend | GLO → MIDI 2 (IN OTHER OUT BEND) |
 | a controller's knobs | GLO → MIDI 3 → KNOBS |
 | a vinyl / tape / rain bed under the mix | GLO → TEXTURE (2.6) |
-| MIDI LEARN | GLO + F#3 · forget: hold HOME → SYSTEM → MIDI LEARN CLEAR |
+| MIDI LEARN | GLO + F#3 held about a second · forget: hold HOME → SYSTEM → MIDI LEARN CLEAR |
 | a track's effect (INSERT) | FX → INSERT, INSERT 2 |
 | tempo-synced envelope / LFO | ENV DEST → ESYNC · LFO → LFO 2 → SYNC |
 | ACID ↔ JUNO (track 1) | PRESETS · SAVE → PRESETS → KNOB 2 |
 | a part written for you | SEQ → ACID GEN · GEN · HARMONY · DRUM GEN |
 | the granular cloud | FX → CLOUD, CLOUD 2 |
 | a note's length in steps | SEQ → STEP page, KNOB 3 on the note (LEN) |
-| drum mutes | EDIT + a black key, then the sounds' keys |
+| drum mutes | GLO + the black keys, keys 11–15 (3.2) · EDIT + a black key, then the sounds' keys |
 | lights, colours, USB audio level | hold HOME (menu) |
 | the version | hold HOME → SYSTEM → ABOUT |
 | record into the FM-1 | a track on SAMPLE (PRESETS → TAKE …), EDIT, REC (3.2) |
 | the vocoder | a SAMPLE track's EDIT, third page: VOCODER (3.2) |
+| Bluetooth audio or MIDI | hold HOME → BT (3.2) |
 
 ---
 

@@ -58,7 +58,8 @@ Build options (environment, `0` or `1`; defaults in `firmware/src/felucca.c`):
 | --- | --- | --- |
 | `FELUCCA_FLASH` | 1 | settings, presets and projects in flash |
 | `FELUCCA_OTA` | 1 | update entry (needs `FELUCCA_FLASH`) |
-| `FELUCCA_CDC` | 1 | USB serial console |
+| `KARMA_BT` | 1 | Bluetooth audio in and MIDI (3.2); 0: without, `build/karma-nobt.fwsc` |
+| `FELUCCA_CDC` | 0 | USB serial console; 1 only with `KARMA_BT=0` (there is not room for both) |
 | `FELUCCA_UAC` | 1 | USB audio input: the master output, 44.1 kHz stereo (after Felucca 1.0) |
 | `FELUCCA_UART` | 1 | TRS MIDI IN (the 3.5 mm jack) |
 

@@ -62,7 +62,7 @@
     <div class="tile" style="--c: var(--blue)"><b>4</b><span>tracks: ACID or JUNO, ELEMENTS, PLAITS, HEX drums</span></div>
     <div class="tile" style="--c: var(--green)"><b>64</b><span>steps a track, chords, song mode</span></div>
     <div class="tile" style="--c: var(--yellow)"><b>GEN</b><span>writes parts on one chord plan</span></div>
-    <div class="tile" style="--c: var(--orange)"><b>USB</b><span>audio, six stems, MIDI, DAW sync</span></div>
+    <div class="tile" style="--c: var(--orange)"><b>USB</b><span>audio, stems, MIDI, Bluetooth</span></div>
   </div>
   <p data-t="intro"></p>
   <p id="dev-note" hidden><span id="dev-text"></span> <a id="dev-link" href="https://fm-1.drewr.dev/fm-switch/" target="_blank" rel="noopener" hidden>FM-SWITCH ↗</a></p>
@@ -73,7 +73,7 @@
   <div id="help" hidden><p id="help-head"></p><ol id="help-list"></ol></div>
   <pre id="log"></pre>
   <a class="ed" href="../editor/" data-t="editor"></a>
-  <p class="small"><a href="../editor/karma-editor.html" download="karma-editor-3.1.6.html" data-t="edOffline"></a></p>
+  <p class="small"><a href="../editor/karma-editor.html" download="karma-editor-3.2.html" data-t="edOffline"></a></p>
   <hr>
   <p class="small" data-t="direct"></p>
   <p class="small" data-t="beta"></p>
@@ -635,7 +635,7 @@ const sayK = (k, arg = "") => { lastKey = k; lastArg = arg; $("status").textCont
 const say = (txt) => { lastKey = null; $("status").textContent = txt; };
 const log = (t) => { $("log").textContent += t + "\n"; };
 let image = null;
-const meta = {"version": "3.1.6", "product": "FM-1_926", "pkg": "../../firmware/karma-3.1.6.fwsc", "sha256": "e9620b28b2d29f816036dbf40f824b9339da6b68ab0a0cead8c65135152c41e1"};
+const meta = {"version": "3.2", "product": "FM-1_926", "pkg": "../../firmware/karma-3.2.fwsc", "sha256": "7c640409cf72792b2ec543e01e37e04ec37b3ddf14f112761ec7c39fa7da87d6"};
 
 let writing = false;
 const lockAll = (on) => {

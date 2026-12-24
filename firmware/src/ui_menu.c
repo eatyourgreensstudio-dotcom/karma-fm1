@@ -7,13 +7,23 @@
  * OCT- closes (from ABOUT: back to the section). */
 /* ------------------------------------------------------------ menu --- */
 /* (KARMA 3.3, a Bluetooth build) BT: BLUETOOTH OFF / AUDIO / MIDI, one at a time (bt_radio.c), and its STATUS */
-enum { MI_COLOR, MI_ZOOM, MI_LIGHTS, MI_KEYS, MI_NOTES, MI_LOWCUT, MI_USB, MI_SERIAL,
+#if defined(FELUCCA_CDC) && !FELUCCA_CDC
+#define MENU_SERIAL 0                              /* (3.2) a build without the serial console (Bluetooth has its room): no row */
+#else
+#define MENU_SERIAL 1
+#endif
+enum { MI_COLOR, MI_ZOOM, MI_LIGHTS, MI_KEYS, MI_NOTES, MI_LOWCUT, MI_USB,
+#if MENU_SERIAL
+       MI_SERIAL,
+#endif
 #if KARMA_BT
        MI_BT, MI_BTSTAT,
 #endif
        MI_PANEL, MI_LCLEAR, MI_ABOUT, MI_COUNT };
 static const char *const MI_NAME[MI_COUNT] = {"COLOR", "ZOOM", "LIGHTS", "KEYS", "NOTES", "SPEAKER LOWCUT", "USB AUDIO",
+#if MENU_SERIAL
                                               "USB SERIAL",
+#endif
 #if KARMA_BT
                                               "BLUETOOTH", "STATUS",
 #endif
@@ -57,7 +67,9 @@ static const char *mi_value(uint32_t i, uint16_t *c)
     case MI_NOTES: return lights_notes ? "ON" : "OFF";
     case MI_LOWCUT: return settings.lowcut ? "ON" : "OFF";
     case MI_USB: return usb_stems_set ? "STEMS" : usb_full ? "FULL" : "MASTER";
+#if MENU_SERIAL
     case MI_SERIAL: return usb_serial ? "ON" : "OFF";
+#endif
 #if KARMA_BT
     case MI_BT: {
         static const char *const M[3] = {"OFF", "AUDIO", "MIDI"};
@@ -174,7 +186,10 @@ static void draw_menu(void)
                     for (q = 0; q < 5u; q++)
                         cv_rect(xv + 10 + (int32_t)q * 14, y + 28, 10, 10, pal[q]);
                 }
-                if ((i == MI_SERIAL && usb_serial != usb_cdc_now()) || (i == MI_USB && usb_stems_set != USB_STEMS_NOW)
+                if ((i == MI_USB && usb_stems_set != USB_STEMS_NOW)
+#if MENU_SERIAL
+                    || (i == MI_SERIAL && usb_serial != usb_cdc_now())
+#endif
 #if KARMA_BT
                     || (i == MI_BT && karma_bt_mode() != KARMA_BT_OFF && !karma_bt_radio())
 #endif
@@ -229,9 +244,11 @@ static void mi_set(uint32_t i, int32_t s)
         usb_stems_set = (uint8_t)(v == 2u);
         break;
     }
+#if MENU_SERIAL
     case MI_SERIAL:
         usb_serial = (uint8_t)(s > 0 ? 1u : s < 0 ? 0u : !usb_serial);
         break;
+#endif
 #if KARMA_BT
     case MI_BT: {                                      /* OFF, AUDIO, MIDI (stops at the ends); OCT+ round */
         int v = karma_bt_mode();

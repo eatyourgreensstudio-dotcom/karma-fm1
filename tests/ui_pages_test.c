@@ -778,6 +778,7 @@ int main(int argc, char **argv)
         check(usb_full == 1u && (lights_word() >> 11 & 1u) == 1u, "menu USB AUDIO: its knob (KNOB 2) -> FULL, saved with the settings");
         tap(B_OCTUP);
         check(usb_full == 0u && ui.menu == 1, "menu USB AUDIO: OCT+ toggles back to MASTER");
+#if MENU_SERIAL                                     /* (a build with the serial console; KARMA 3.2 has Bluetooth instead: no row) */
         ui.menu_sel = MI_SERIAL; ui.force = 1; frame();
         check(usb_serial == 0u && !(lights_word() >> 16 & 1u), "menu USB SERIAL: OFF by default (2.3 settings read so)");
         encs[panel.enc[EN_K1 + mi_row(ui.menu_sel)]] = 1; frame();
@@ -787,6 +788,9 @@ int main(int argc, char **argv)
         check(usb_serial == 1u, "menu USB SERIAL: read back");
         tap(B_OCTUP);
         check(usb_serial == 0u && ui.menu == 1, "menu USB SERIAL: OCT+ toggles back to OFF");
+#else
+        check(MS_FIRST[MS_AUDIO + 1] - MS_FIRST[MS_AUDIO] == 2, "menu AUDIO: LOWCUT and USB AUDIO, no USB SERIAL row without the console (3.2)");
+#endif
         ui.menu = 0; ui.force = 1; go_home(); frame();
         ui.menu = 1; ui.menu_sel = MI_NOTES; ui.force = 1; frame();
         tap(B_OCTUP);
