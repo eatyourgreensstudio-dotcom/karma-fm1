@@ -177,6 +177,8 @@ static void fm1_main(void)
     panel_init();
     felucca_init();
 #if KARMA_BT
+    if (karma_bt_mode() != KARMA_BT_OFF)
+        fm1_power_stock();                              /* (3.3) the radio, then two cores: M-VAVE's own supply (fm1_sys.h) */
     karma_bt_boot();                                    /* (3.3) the radio started before CPU1 is (bt_radio.c) */
 #endif
 #if KARMA_DUAL_CORE
@@ -212,14 +214,15 @@ static void fm1_main(void)
     }
     healthy_since = fm1_ms;                             /* (no 0.9 s for a logo any more: the boot animation, 2026-10-28) */
 #if KARMA_BT
-    if (karma_bt_on(1) == 0)                            /* (3.3 test build: on at boot, pairing: "FM-1" on the phone) */
-        karma_bt_pair(1);
+    karma_bt_apply();                                   /* (3.3) the Bluetooth mode kept: AUDIO listening and pairable,
+                                                         * or MIDI advertising (menu BLUETOOTH) */
 #endif
     for (;;) {
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
 #if KARMA_BT
         karma_bt_poll();                                /* (3.3) the radio's receptions, the phone's SBC decoded */
+        ble_midi_take();                                /* (3.3) Bluetooth MIDI in: as USB's (usb.c) */
 #endif
 #if KARMA_DUAL_CORE
         fm1_core1_poll();                               /* (a worker retired: one core until power-off) */

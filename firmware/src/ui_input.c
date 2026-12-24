@@ -981,7 +981,10 @@ static void holds_input(uint32_t pressed, uint32_t now_ms)
     (void)sb, (void)save_down, (void)save_on, (void)save_t0;   /* (SAVE is a layer now: ui_layers.c) */
 }
 
-static void ui_input(void)
+#ifndef KARMA_BT_SMALL
+#define KARMA_BT_SMALL           /* (the host tests: no felucca.c) */
+#endif
+KARMA_BT_SMALL static void ui_input(void)
 {
     uint32_t pressed = fm1_input_edges(0), notes = fm1_input_note_edges(), now = fm1_ticks(), id, b, k;
     uint32_t home = btn_hold(&ui.home_t0, B_HOME, now, 1);

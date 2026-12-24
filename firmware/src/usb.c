@@ -310,6 +310,9 @@ static volatile uint8_t midi_in_lost;               /* (3.0.4, after SLOOP 2.8.3
                                                      * ring: seq.c ends the notes MIDI holds (a lost note-off: no stuck note) */
 static void midi_out_event(uint32_t pkt)            /* from the audio ISR */
 {
+#if KARMA_BT
+    karma_ble_midi_out(pkt);                        /* (3.3) to Bluetooth MIDI too, when a computer is connected */
+#endif
     if (usb.config && mo_w - mo_r < MQ) {
         midi_out_q[mo_w % MQ] = pkt;
         RING_PUBLISH();
@@ -1190,6 +1193,23 @@ static void midi_in_event(uint32_t pkt)
     if (cin >= 8u)
         usb.rx_bad++;
 }
+
+#if KARMA_BT
+/* (3.3) Bluetooth MIDI in (bt_radio.c), in the main loop: each packet as USB's (midi_in_event), but SysEx (the editor's
+ * and the update's protocol: USB only). The USB interrupt writes the ring too: taken with the interrupts off */
+static void ble_midi_take(void)
+{
+    uint32_t pkt, n = 0;
+    while (n++ < 32u && karma_ble_midi_in(&pkt)) {
+        uint32_t cin = pkt & 15u;
+        if (cin >= 4u && cin <= 7u)
+            continue;
+        fm1_irq_off();
+        midi_in_event(pkt);
+        fm1_irq_on();
+    }
+}
+#endif
 
 /* one EP1 OUT packet (<= 16 events) into the MIDI ring, or 0: fewer than 16 + 8 slots free, so the
  * packet stays (the host is NAKed) and is taken on a later poll: a burst from a DAW never drops a

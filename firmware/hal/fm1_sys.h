@@ -100,6 +100,52 @@ static void fm1_supplies_stock(void)              /* M-VAVE's own: 1.60 V, then 
     fm1_supply_raise(FM1_P3_ANA_CON9, 15u, 15u);
 }
 
+#if defined(KARMA_BT) && KARMA_BT
+/* (KARMA 3.3, from fm1-base's fm1_sys.h, MPL-2.0, Copyright (C) 2026 Charles Vestal, as in maxravedj/fm1-audio-router)
+ * the rest of M-VAVE's power setup (V15's __hw_power_init): the boot loader leaves the 1.3 V supply on its linear
+ * regulator (P3_ANA_CON0 bit 2), V15 moves it onto the DC-DC (bit 3) and tunes it (CON7, CON8), VDDIOM 3.2 V. KARMA
+ * without the radio runs on the regulator; with the radio and both cores a cold start crashed ~2.8 s in (2026-12-24),
+ * as w0ts/optimist's before it set the supplies as V15 (its docs/DUAL-CORE.md). The order is the SDK's: the regulator
+ * on, 1 ms, the DC-DC on, 1 ms, the regulator off, 1 ms, then the tuning. P33 keeps it across a reset, not across a
+ * power-off. After fm1_supplies_stock, interrupts off. Only with a Bluetooth mode on, past the boot guard (main.c
+ * fm1_main): with BLUETOOTH OFF, and in the recovery mode, the supplies stay as KARMA 3.2's */
+#define FM1_P3_ANA_CON0 0x00u                   /* bit 2 LDO13_EN, bit 3 DCDC13_EN, bit 7 RC_250k_EN */
+#define FM1_P3_ANA_CON1 0x01u
+#define FM1_P3_ANA_CON2 0x02u                   /* bit 6 VDDOK_DIS */
+#define FM1_P3_ANA_CON5 0x05u                   /* [3:0] VDDIOM, [5:4] VDDIOW, [7:6] VDDIO drive */
+#define FM1_P3_ANA_CON7 0x07u                   /* the DC-DC's bias, duty, oscillator */
+#define FM1_P3_ANA_CON8 0x08u                   /* the DC-DC's V2I, current sense, comparator, zero, ramp */
+#define FM1_P3_ANA_KEEP 0x16u
+#define FM1_P3_WLDO12_AUTO 0x74u
+static uint32_t fm1_power_was;                  /* fm1_power_regs as the boot found them (0: not set up; editor command 93) */
+static uint32_t fm1_power_regs(void)
+{
+    return fm1_p33_read(FM1_P3_ANA_CON0) | (uint32_t)fm1_p33_read(FM1_P3_ANA_CON5) << 8 |
+           (uint32_t)fm1_p33_read(FM1_P3_ANA_CON7) << 16 | (uint32_t)fm1_p33_read(FM1_P3_ANA_CON8) << 24;
+}
+static void fm1_power_stock(void)
+{
+    uint32_t was = fm1_power_regs();
+    if (!(was & 0x08u)) {
+        fm1_p33_or(FM1_P3_ANA_CON0, 0x04u);             /* the regulator on (it is) */
+        fm1_delay_us(1000);
+        fm1_p33_or(FM1_P3_ANA_CON0, 0x08u);             /* the DC-DC on beside it */
+        fm1_delay_us(1000);
+        fm1_p33_and(FM1_P3_ANA_CON0, (uint8_t)~0x04u);  /* the regulator off */
+        fm1_delay_us(1000);
+    }
+    fm1_p33_write(FM1_P3_ANA_CON1, 0x20u);
+    fm1_p33_write(FM1_P3_ANA_CON7, 0xA5u);
+    fm1_p33_write(FM1_P3_ANA_CON8, 0x96u);
+    fm1_p33_write(FM1_P3_ANA_CON5, (uint8_t)((fm1_p33_read(FM1_P3_ANA_CON5) & 0xC0u) | 4u));   /* VDDIOM 4, VDDIOW 0 */
+    fm1_p33_or(FM1_P3_ANA_CON0, 0x80u);
+    fm1_p33_and(FM1_P3_ANA_KEEP, 0xC0u);
+    fm1_p33_or(FM1_P3_ANA_CON2, 0x40u);
+    fm1_p33_write(FM1_P3_WLDO12_AUTO, 0xC0u);
+    fm1_power_was = was;
+}
+#endif
+
 /* ------------------------------------------------------------ watchdog --- */
 #define FM1_P3_WDT_CON 0x80u
 #define FM1_P3_VLD_KEEP 0x17u

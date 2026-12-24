@@ -17,8 +17,11 @@
 #if KARMA_BT
 #include "bt_karma.h"            /* (3.3) the Bluetooth unit, built on its own (bt_radio.c) */
 #define KARMA_BT_COLD __attribute__((section(".pool")))   /* (3.3) seldom-used scratch out of .data/.bss, for the radio's state */
+#define KARMA_BT_SMALL __attribute__((minsize))           /* (3.3) the screen's and the editor's big functions at -Oz (the
+                                                         * main loop's, not the audio's): flash for the BLE MIDI stack */
 #else
 #define KARMA_BT_COLD
+#define KARMA_BT_SMALL
 #endif
 #ifndef KARMA_T5_RAM
 #define KARMA_T5_RAM 1

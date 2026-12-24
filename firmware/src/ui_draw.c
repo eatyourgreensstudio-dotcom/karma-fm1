@@ -760,7 +760,10 @@ static void graph_menu(const track_t *t)
         op_sprite_scaled(song.sel % 3u, 210, 100, TE_COL[song.sel & 3u]);
 }
 
-static void draw_graph(void)
+#ifndef KARMA_BT_SMALL
+#define KARMA_BT_SMALL           /* (the host tests: no felucca.c) */
+#endif
+KARMA_BT_SMALL static void draw_graph(void)
 {
     const page_t *pg = cur_page();
     const track_t *t = TSEL;
@@ -1046,7 +1049,7 @@ static uint8_t vis_on, vis_shown_last, vis_name_t;   /* the visualiser (ui_vis.c
  * (the button and the turns that wake it do nothing else; a key still plays) */
 #define SAVER_MS 60000u
 static uint8_t vis_saver;
-static void ui_draw(void)
+KARMA_BT_SMALL static void ui_draw(void)
 {
     ui.frame++;
     if (boot_draw())                                    /* (KARMA 3.0: the boot animation first) */

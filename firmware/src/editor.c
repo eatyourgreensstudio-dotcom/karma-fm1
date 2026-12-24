@@ -621,7 +621,10 @@ static int ed_backup(uint32_t cmd, const uint8_t *a, uint32_t na)   /* no flash:
 
 #include "editor_dsyn.c"                              /* v10: the SYN drum kits (72..76) */
 
-static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0 and F7 */
+#ifndef KARMA_BT_SMALL
+#define KARMA_BT_SMALL           /* (the host tests: no felucca.c) */
+#endif
+KARMA_BT_SMALL static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0 and F7 */
 {
     uint32_t cmd = f[3], i;
     const uint8_t *a = f + 4;
@@ -1040,6 +1043,16 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             w = (const uint32_t *)&fm1_core1_last;          /* then the last CPU1 fault (hal fm1_irq.h) */
             for (i = 0; i < sizeof fm1_core1_last / 4u; i++)
                 ed_bk_u32(w[i]);
+#if KARMA_BT
+            {                                               /* (3.3) then the supplies: found at boot (0: left alone), now */
+                uint32_t f = irq_save(), r = fm1_power_regs(),
+                         l = fm1_p33_read(FM1_P3_ANA_CON6) | (uint32_t)fm1_p33_read(FM1_P3_ANA_CON9) << 8;
+                irq_restore(f);
+                ed_bk_u32(fm1_power_was);
+                ed_bk_u32(r);
+                ed_bk_u32(l | fm1_p33_timeouts << 16);
+            }
+#endif
         }
         break;
 #if KARMA_PCOST

@@ -6,13 +6,29 @@
  * its row), PRESETS moves the cursor; OCT+ steps the cursor's setting round or opens it (CALIBRATION, ABOUT),
  * OCT- closes (from ABOUT: back to the section). */
 /* ------------------------------------------------------------ menu --- */
-enum { MI_COLOR, MI_ZOOM, MI_LIGHTS, MI_KEYS, MI_NOTES, MI_LOWCUT, MI_USB, MI_SERIAL, MI_PANEL, MI_LCLEAR, MI_ABOUT,
-       MI_COUNT };
+/* (KARMA 3.3, a Bluetooth build) BT: BLUETOOTH OFF / AUDIO / MIDI, one at a time (bt_radio.c), and its STATUS */
+enum { MI_COLOR, MI_ZOOM, MI_LIGHTS, MI_KEYS, MI_NOTES, MI_LOWCUT, MI_USB, MI_SERIAL,
+#if KARMA_BT
+       MI_BT, MI_BTSTAT,
+#endif
+       MI_PANEL, MI_LCLEAR, MI_ABOUT, MI_COUNT };
 static const char *const MI_NAME[MI_COUNT] = {"COLOR", "ZOOM", "LIGHTS", "KEYS", "NOTES", "SPEAKER LOWCUT", "USB AUDIO",
-                                              "USB SERIAL", "HARDWARE CALIBRATION", "MIDI LEARN CLEAR", "ABOUT"};
+                                              "USB SERIAL",
+#if KARMA_BT
+                                              "BLUETOOTH", "STATUS",
+#endif
+                                              "HARDWARE CALIBRATION", "MIDI LEARN CLEAR", "ABOUT"};
+#if KARMA_BT
+enum { MS_SCREEN, MS_LIGHTS, MS_AUDIO, MS_BT, MS_SYSTEM, MS_COUNT };
+static const char *const MS_NAME[MS_COUNT] = {"SCREEN", "LIGHTS", "AUDIO", "BT", "SYSTEM"};
+static const uint8_t MS_FIRST[MS_COUNT + 1] = {MI_COLOR, MI_LIGHTS, MI_LOWCUT, MI_BT, MI_PANEL, MI_COUNT};
+#define MS_GAP 6                                   /* (five tabs across 240) */
+#else
 enum { MS_SCREEN, MS_LIGHTS, MS_AUDIO, MS_SYSTEM, MS_COUNT };
 static const char *const MS_NAME[MS_COUNT] = {"SCREEN", "LIGHTS", "AUDIO", "SYSTEM"};   /* (AUDIO: and USB) */
 static const uint8_t MS_FIRST[MS_COUNT + 1] = {MI_COLOR, MI_LIGHTS, MI_LOWCUT, MI_PANEL, MI_COUNT};   /* rows of each */
+#define MS_GAP 10
+#endif
 static const char *const LIGHTS_NAME[LIGHTS_N] = {"OFF", "LOW", "MID", "HIGH"};   /* every button lit, the labels readable */
 static const char *const KEYS_NAME[KEYS_N] = {"OFF", "C KEYS", "WHITE KEYS", "ALL KEYS"};      /* keys lit too, at the LIGHTS level */
 #define MI_Y0 26                                   /* the first row, under the section tabs */
@@ -42,6 +58,21 @@ static const char *mi_value(uint32_t i, uint16_t *c)
     case MI_LOWCUT: return settings.lowcut ? "ON" : "OFF";
     case MI_USB: return usb_stems_set ? "STEMS" : usb_full ? "FULL" : "MASTER";
     case MI_SERIAL: return usb_serial ? "ON" : "OFF";
+#if KARMA_BT
+    case MI_BT: {
+        static const char *const M[3] = {"OFF", "AUDIO", "MIDI"};
+        return M[karma_bt_mode() % 3u];
+    }
+    case MI_BTSTAT: {                                 /* (shown only: OCT+ does nothing) */
+        int m = karma_bt_mode(), st = karma_bt_status();
+        *c = st == 2 ? C_HI : C_DIM;
+        if (m == KARMA_BT_OFF)
+            return "OFF";
+        if (!karma_bt_radio())
+            return "AT THE NEXT START";
+        return st == 2 ? "CONNECTED" : m == KARMA_BT_AUDIO ? "PAIRING" : "WAITING";
+    }
+#endif
     case MI_LCLEAR: {                                 /* (2.6) the CCs MIDI LEARN holds; OCT+ clears them */
         static char b[8];
         uint32_t n = ml_count();
@@ -65,6 +96,9 @@ static void draw_menu(void)
     uint32_t sig = ui.menu * 7u + ui.menu_sel * 131u + settings.palette * 1009u + settings.lowcut * 7919u +
                    settings.zoom * 104729u + lights_lvl * 1299709u + lights_keys * 15485863u + ml_count() * 2654435u +
                    lights_notes * 32452843u + usb_full * 49979687u + usb_serial * 86028121u + usb_stems_set * 15485863u;
+#if KARMA_BT
+    sig += (uint32_t)karma_bt_mode() * 179424673u + (uint32_t)karma_bt_status() * 373587883u;
+#endif
     if (!ui.force && sig == ui.menu_sig)
         return;
     ui.menu_sig = sig;
@@ -116,7 +150,7 @@ static void draw_menu(void)
                 if (i == sec)
                     cv_rect(x - 2, 3, w + 4, 18, C_LINE);
                 cv_text(x, 4, &FONT_S, MS_NAME[i], i == sec ? C_WHITE : C_DIM);
-                x += w + 10;
+                x += w + MS_GAP;
             }
             for (i = MS_FIRST[sec]; i < MS_FIRST[sec + 1u]; i++) {
                 uint32_t r = i - MS_FIRST[sec];
@@ -140,7 +174,11 @@ static void draw_menu(void)
                     for (q = 0; q < 5u; q++)
                         cv_rect(xv + 10 + (int32_t)q * 14, y + 28, 10, 10, pal[q]);
                 }
-                if ((i == MI_SERIAL && usb_serial != usb_cdc_now()) || (i == MI_USB && usb_stems_set != USB_STEMS_NOW))
+                if ((i == MI_SERIAL && usb_serial != usb_cdc_now()) || (i == MI_USB && usb_stems_set != USB_STEMS_NOW)
+#if KARMA_BT
+                    || (i == MI_BT && karma_bt_mode() != KARMA_BT_OFF && !karma_bt_radio())
+#endif
+                    )
                     cv_text(xv + 8, y + 30, &FONT_S, "RESTART", C_AMB);   /* (usb.c: at the next start) */
             }
             cv_text(4, MI_Y0 + 3 * MI_DY + 6, &FONT_S, "SELECT SECTION  KNOB SETS", C_DIM);
@@ -194,6 +232,16 @@ static void mi_set(uint32_t i, int32_t s)
     case MI_SERIAL:
         usb_serial = (uint8_t)(s > 0 ? 1u : s < 0 ? 0u : !usb_serial);
         break;
+#if KARMA_BT
+    case MI_BT: {                                      /* OFF, AUDIO, MIDI (stops at the ends); OCT+ round */
+        int v = karma_bt_mode();
+        v = s > 0 ? (v < 2 ? v + 1 : 2) : s < 0 ? (v ? v - 1 : 0) : (v + 1) % 3;
+        karma_bt_set_mode(v);
+        break;
+    }
+    case MI_BTSTAT:
+        break;
+#endif
     case MI_NOTES:
         lights_notes = (uint8_t)(s > 0 ? 1u : s < 0 ? 0u : !lights_notes);
         break;
