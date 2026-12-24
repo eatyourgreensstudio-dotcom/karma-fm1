@@ -50,6 +50,51 @@ static double band(double lo, double hi)                /* the output's power fr
     }
     return p;
 }
+/* a real key (trk_note_on, held 1 s) through the whole mixer: the level while it is held and 0.3 s after; the words: a
+ * recorded take, or a live input (3.2, 2026-12-24: CHORD with a take was silent, its keys did not play the words) */
+static double keyed(int car, int take, int live, double *after, int *took)
+{
+    static int32_t o[2u * CTL];
+    int16_t l[CTL], r[CTL];
+    double ph = 0, s = 0, s2 = 0;
+    uint32_t f, i, n = 0, n2 = 0;
+    track_t *t = &trk[2];
+    host_tracks_init();
+    host_preset(t, ENGI_SMP, 0);
+    t->p[P_LEVEL] = 100;
+    memset(&smp, 0, sizeof smp), smp_live = 0, *took = 0;
+    memset(voc_mic, 0, sizeof voc_mic);
+    song.g[G_VCAR] = 0, song.g[G_VDRY] = 0, song.g[G_VMIX] = 127, song.g[G_VSHIFT] = 0;
+    if (take) {
+        smp_rec_toggle();
+        for (f = 0; f < 88200u; f += CTL) {
+            for (i = 0; i < CTL; i++, ph += 1)
+                l[i] = r[i] = (int16_t)(5000 * sin(ph * .0712) + 4000 * sin(ph * .1) + 3000 * sin(ph * .3));
+            smp_rec_block(l, r, CTL);
+        }
+        smp_rec_toggle();
+    }
+    song.g[G_VCAR] = (int16_t)car;
+    for (f = 0; f < 3u * 44100u; f += CTL) {
+        uint32_t k = f / CTL;
+        if (k == 200u)
+            trk_note_on(t, 60, 100);
+        if (k == 1578u)
+            trk_note_off(t, 60);
+        for (i = 0; i < CTL; i++, ph += 1)
+            l[i] = r[i] = live ? (int16_t)(5000 * sin(ph * .0712) + 4000 * sin(ph * .1) + 3000 * sin(ph * .3)) : 0;
+        voc_mic_take(l, r, CTL);
+        mix_block(o, CTL);
+        *took |= k > 200u && t->v[0].s[3];
+        for (i = 0; i < 2u * CTL; i++) {
+            double y = o[i];
+            if (k > 600u && k < 1500u) s += y * y, n++;
+            if (k > 2000u) s2 += y * y, n2++;
+        }
+    }
+    *after = sqrt(s2 / n2);
+    return sqrt(s / n);
+}
 static double rms(uint32_t a, uint32_t b)
 {
     double s = 0;
@@ -154,7 +199,7 @@ int main(void)
         memset(&v, 0, sizeof v), memset(&m, 0, sizeof m);
         v.note = 60, v.vel = 100, v.gate = 1, v.active = 1;
         smp_note_on(t, &v);
-        check("CHORD: the SAMPLE track's note plays the chord, not the take; held, not done (voice.c ends a done voice)",
+        check("CHORD: the SAMPLE track's note plays the chord; held, not done with no take (voice.c ends a done voice)",
               v.ph[2] == 1 && !v.s[3] && smp_chord.note == 60 && !smp_done(t, &v));
         {
             uint32_t f, i;
@@ -203,6 +248,19 @@ int main(void)
         check(b, 1);
     }
     song.g[G_VCAR] = 0;
+    {
+        double a, h;
+        int took;
+        h = keyed(VOC_ROBOT, 1, 0, &a, &took);
+        snprintf(b, sizeof b, "a key plays the take through ROBOT (%.0f)", h), check(b, h > 2000.0 && took);
+        h = keyed(VOC_CHORD, 1, 0, &a, &took);
+        snprintf(b, sizeof b, "a key plays the take through its CHORD (%.0f), let go: quiet (%.0f)", h, a);
+        check(b, h > 2000.0 && a < 100.0 && took);
+        h = keyed(VOC_CHORD, 0, 1, &a, &took);
+        snprintf(b, sizeof b, "CHORD, no take: a live voice sings (%.0f), let go: quiet (%.0f)", h, a), check(b, h > 2000.0 && a < 100.0 && !took);
+        h = keyed(VOC_CHORD, 1, 1, &a, &took);
+        snprintf(b, sizeof b, "CHORD, a take and a live voice: the live one, the take stays quiet (%.0f)", h), check(b, h > 2000.0 && !took);
+    }
     printf(bad ? "voc: FAILED\n" : "voc: all ok\n");
     return bad != 0;
 }

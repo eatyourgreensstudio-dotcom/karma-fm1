@@ -233,9 +233,12 @@ static __attribute__((noinline)) void smp_rec_block(const int16_t *l, const int1
  * step lets go (a short fade); LOOP goes round the span while it is held, then the same fade */
 #define SMP_FADE 64
 /* (3.2, MANTRA 0.9.25) VOCODER > CARRIER CHORD: the SAMPLE track's keys and steps play the vocoder's chord synth
- * (vocoder.c), not the take: the note, its velocity, the key held; seen: a voice rendered it this block (else it is
- * let go). The vocoder's track: the first playing SAMPLE. ph[2] = 1: such a voice */
+ * (vocoder.c): the note, its velocity, the key held; seen: a voice rendered it this block (else it is let go). The
+ * vocoder's track: the first playing SAMPLE. ph[2] = 1: such a voice. The key plays the take too, at its own pitch
+ * and while it is held: the chord's words (without them a take was silent on CHORD, Ariel 2026-12-24). A live input
+ * heard in the last second (smp_live) is the words instead: the take is not started, one playing fades */
 static struct { volatile uint8_t note, vel, gate, seen; } smp_chord;
+static volatile uint16_t smp_live;                      /* blocks left of a live input (vocoder.c voc_mic_take) */
 #define SMP_VOC_CHORD 2                                 /* (vocoder.c VOC_CHORD) */
 static int smp_is_chord(const track_t *t)
 {
@@ -256,10 +259,11 @@ static void smp_note_on(track_t *t, voice_t *v)
     const int16_t *e = &t->p[P_E0];
     uint32_t len = smp.len, st, span, a = 0, b = len, ns = smp_nslices(t);
     v->s[3] = 0, v->ph[2] = 0;
-    if (smp_is_chord(t)) {                              /* (3.2) the vocoder's chord, not the take */
+    if (smp_is_chord(t)) {                              /* (3.2) the vocoder's chord; its words: live, or the take */
         v->ph[2] = 1;
         smp_chord.note = v->note, smp_chord.vel = v->vel, smp_chord.gate = 1, smp_chord.seen = 1;
-        return;
+        if (smp_live)
+            return;
     }
     if (len < 64u)
         return;                                         /* no take yet: silence */
@@ -282,12 +286,11 @@ static void smp_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
 {
     uint32_t i, idx = v->ph[0], fr = v->ph[1], inc, st = (uint32_t)v->s[0], end = (uint32_t)v->s[1];
     int32_t dir = v->s[2], age = v->s[4], mode = clamp(t->p[P_E5], SMP_ONE, SMP_LOOP), rel = v->s[7], g = smp_gain;
-    uint32_t held = mode == SMP_ONE || v->gate;
-    float semi = (v->s[5] ? 0.0f : (float)m->pitch16 * (1.0f / 16.0f) - (float)SMP_ROOT) + (float)t->p[P_E2];   /* (sliced:
+    uint32_t held = v->ph[2] ? v->gate && !smp_live : mode == SMP_ONE || v->gate;
+    float semi = (v->s[5] || v->ph[2] ? 0.0f : (float)m->pitch16 * (1.0f / 16.0f) - (float)SMP_ROOT) + (float)t->p[P_E2];   /* (sliced:
                                                          * the key picked the slice, its pitch the take's) */
     if (v->ph[2]) {                                     /* (3.2) the chord's key: held or let go */
         smp_chord.note = v->note, smp_chord.gate = v->gate, smp_chord.seen = 1;
-        return;
     }
     if (!v->s[3])
         return;
@@ -338,7 +341,7 @@ static void smp_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     }
     v->ph[0] = idx, v->ph[1] = fr, v->s[4] = age, v->s[7] = rel;
 }
-static int smp_done(track_t *t, voice_t *v) { (void)t; return v->ph[2] ? !v->gate : !v->s[3]; }   /* (the chord's key: held) */
+static int smp_done(track_t *t, voice_t *v) { (void)t; return !v->s[3] && !(v->ph[2] && v->gate); }   /* (the chord's key: held) */
 static const char *const N_SMP_DIR[] = {"FWD", "REV"};
 static const preset_t SMP_PRESETS[] = {
     /* name, {START, LENGTH, TUNE, REVERSE, SLICE}, {A D S R}, fenv, mono */

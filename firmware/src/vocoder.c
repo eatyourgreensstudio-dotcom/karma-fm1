@@ -4,7 +4,7 @@
  *
  * Its page (EDIT > VOCODER, on a track playing SAMPLE; settings of the FM-1, not in a project or a sound):
  *   CARRIER  OFF, DRONE (a minor chord in SEQ > HARMONY's KEY, always there), CHORD (the SAMPLE track's keys and
- *            steps play a minor-7 chord, not the take), ROBOT (one narrow pulse on the KEY's root, F2 .. E3, always
+ *            steps play a minor-7 chord, singing the take or a live voice), ROBOT (one narrow pulse on the KEY's root, F2 .. E3, always
  *            there: the Kraftwerk vocoder's buzz). (Ariel 2026-12-09: "old school", T1 T2 T3 and DRUMS as carriers
  *            gone: the vocoder always CPU1's)
  *   SHIFT    the voice's formants moved by -4 .. 4 bands (down: bigger, up: smaller)
@@ -266,12 +266,23 @@ static void voc_block_end(void)                         /* (3.2, mix_block, CPU0
     voc_ch.note = smp_chord.note, voc_ch.vel = smp_chord.vel, voc_ch.gate = smp_chord.gate, voc_ch.seen = smp_chord.seen;
     smp_chord.seen = 0;
 }
+#define VOC_LIVE 400                                    /* its peak: about -38 dBFS */
+#define VOC_LIVE_N 1378u                                /* blocks: 1 s (the pauses between words) */
 /* (audio.c, after spk_mix) noinline: its loop, inlined in the audio IRQ, counted against the IRQ's budget */
 static __attribute__((noinline)) void voc_mic_take(const int16_t *l, const int16_t *r, uint32_t n)
 {
     uint32_t i;
-    for (i = 0; i < n && i < CTL; i++)
-        voc_mic[i] = (int16_t)(((int32_t)l[i] + r[i]) >> 1);
+    int32_t pk = 0;
+    for (i = 0; i < n && i < CTL; i++) {
+        int32_t x = ((int32_t)l[i] + r[i]) >> 1;
+        voc_mic[i] = (int16_t)x;
+        x = x < 0 ? -x : x;
+        pk = x > pk ? x : pk;
+    }
+    if (pk > VOC_LIVE)                                  /* (3.2) a live voice: CHORD's words (eng_smp.c smp_live) */
+        smp_live = VOC_LIVE_N;
+    else if (smp_live)
+        smp_live--;
 }
 /* DRONE: root C2 .. B2 (THE ENGINE's KEY), its octave, the fifth above, the minor tenth; CHORD: the key played an
  * octave down, its minor third, fifth, seventh, and the root an octave under. Two saws a note, apart by ~8 cents */

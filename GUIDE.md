@@ -815,7 +815,7 @@ A 12-band vocoder on a SAMPLE track: the **words** are your take (and the live i
 
 | KNOB | Does |
 | --- | --- |
-| 1 **CARR** (carrier) | **OFF**; **DRONE**, a minor chord in the KEY (SEQ → HARMONY), always sounding; **CHORD**, the track's keys and steps play a minor-7 chord instead of the take; **ROBOT**, one buzzing pulse on the KEY's root, the classic robot voice |
+| 1 **CARR** (carrier) | **OFF**; **DRONE**, a minor chord in the KEY (SEQ → HARMONY), always sounding; **CHORD**, the track's keys and steps play a minor-7 chord that sings while you hold them: your take, at its own pitch, or your live voice while you talk; **ROBOT**, one buzzing pulse on the KEY's root, the classic robot voice |
 | 2 **SHIFT** −4…+4 | moves the voice's formants: down sounds bigger, up smaller |
 | 3 **DRY** | how much of the take (and the mic) is heard under the vocoder; 0: only the vocoder |
 | 4 **MIX** | the vocoder's own level |
