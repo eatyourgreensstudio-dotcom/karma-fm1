@@ -738,6 +738,18 @@ static uint32_t w_n, w_job;                     /* the block's length, the track
                                                  * a step, CPU1 idle in it before). Measured: ROBOT + a heavy track 2, ~55
                                                  * late blocks a second, the worst = events + CPU0's tracks + drums */
 #endif
+/* (3.2, 2026-12-25) the vocoder and CPU1's tracks one job: CPU1 goes on to its tracks by itself when CPU0 has done the
+ * events (w_go: the block's token, or its complement: no tracks). Two jobs made CPU0 wait for the vocoder before its own
+ * tracks, ~40 us a block outside the steps. The token is the job's context, which the worker checks: a misread of w_go
+ * (audio_worker.h) matches neither */
+static volatile uint32_t w_go;
+#ifdef FM1_TICKS_PER_US
+#define GO_LOAD() fm1_aw_load(&w_go)
+#define GO_STORE(v) fm1_aw_store(&w_go, (v))
+#else                                           /* (the host) */
+#define GO_LOAD() __atomic_load_n(&w_go, __ATOMIC_ACQUIRE)
+#define GO_STORE(v) __atomic_store_n(&w_go, (v), __ATOMIC_RELEASE)
+#endif
 static uint8_t w_vpre;                          /* (KARMA_VOC_EARLY) this block's vocoder ran on CPU1 before the events:
                                                  * its out in w_l .. w_v (the tracks' job adds to it), its stem in w_vstem */
 static int32_t w_vstem[CTL];
@@ -812,7 +824,7 @@ static int32_t fxp_c[CTL], fxp_d[CTL], fxp_r[CTL], fxp_cl[CTL];   /* (test 8) th
  * 0.73 ms block, after the join, with nothing beside them; now CPU1 runs them first in its job (one core: CPU0, the
  * same; the output does not depend on the split). Their return is 32 samples (0.73 ms) later than before */
 static uint32_t fxp_n;                          /* the held sends' length (0: none yet) */
-static void fx_prev(void)
+__attribute__((aligned(32))) static void fx_prev(void)
 {
     uint32_t i, n = fxp_n;
     if (!n) {
@@ -853,7 +865,7 @@ static __attribute__((noinline)) void flip_probe(uint32_t c)
     flip_reads[c] += FLIP_N;
 }
 #endif
-static void core1_parts(void *ctx)
+__attribute__((aligned(32))) static void core1_parts(void *ctx)
 {
     uint32_t i, k, n = w_n, m = w_job, t0;
     (void)ctx;
@@ -899,7 +911,6 @@ static void core1_parts(void *ctx)
 static void core1_voc(void *ctx)                /* (KARMA_VOC_EARLY) CPU1, before the block's events: the vocoder alone */
 {
     uint32_t i, n = w_n;
-    (void)ctx;
     for (i = 0; i < n; i++)
         w_l[i] = w_r[i] = w_c[i] = w_d[i] = w_v[i] = w_cl[i] = w_vstem[i] = 0;
     voc_p0 = 0, voc_pipe = 1;
@@ -911,71 +922,83 @@ static void core1_voc(void *ctx)                /* (KARMA_VOC_EARLY) CPU1, befor
         if (d > prof_max[PF_VBAND])
             prof_max[PF_VBAND] = d;
     }
+    {   /* CPU0's events done: the tracks */
+        uint32_t tok = (uint32_t)(uintptr_t)ctx, g;
+        do
+            g = GO_LOAD();
+        while (g != tok && g != ~tok);
+        if (g == tok)
+            core1_parts(0);
+    }
 }
 #endif
 #if KARMA_BAL_MEAS
-/* (3.1.5 test 10) the split from what the two cores did, not from adding up estimates (test 9 put all three tracks on
- * CPU1: one core running three engines is slower than their costs added). Each block CPU0 notes how much later than
- * itself CPU1 finished (+: CPU0 waited, -: CPU1 sat idle); every CORE_DWELL blocks, if the mean is off by more than
- * BAL_THR, one track moves to the core that finished first, only when its cost (both cores' prices) brings the gap to
- * under 3/4 of what it was, and CPU1 never gets all of them */
+/* (3.1.5 test 10) the split from what the two cores did, not from adding up estimates. (3.2, 2026-12-25) From the late
+ * halves, not from the mean gap. Ariel's beat (JUNO BASS, PICKED BAR, a SAMPLE take, the vocoder, a sampled kit), each
+ * split ~11 s in turn on the FM-1: tracks 2 + 3 on CPU1 0 late, 1 + 2 4 (where the mean gap, ~20 us, had left it),
+ * 2 alone 14, 1 + 3 70 with the least mean time of all: the steps' blocks (notes, drums: CPU0's) decide, not the mean.
+ * So the heaviest track (core_peak) is CPU1's, with the lightest, the middle one or none, tried in that order: a split is
+ * left only when halves were late in it (audio.c), each one's late halves a window are kept, and the least wins. All
+ * forgotten when another track is the heaviest, or the split at work turns far worse than it was. (2026-12-27) A track's
+ * weight is its most in the window: at the window's end, a pause of the heaviest sent a split without a late half away */
+#define BAL_WIN 4096u                           /* blocks (~3 s) */
+#define BAL_NEW 255u                            /* a split not tried */
 static int32_t bal_sum;
 static uint32_t bal_n;
 static int32_t bal_last;                        /* the last window's mean gap, ticks (editor ED_STAT) */
-#ifdef FM1_TICKS_PER_US
-#define BAL_THR (40 * FM1_TICKS_PER_US)
-#else
-#define BAL_THR (40 * 24)
-#endif
+static volatile uint32_t bal_late, bal_hot;     /* (audio.c) halves in this window late, over 85 % */
+static uint8_t bal_got[1u << NPART] = {BAL_NEW, BAL_NEW, BAL_NEW, BAL_NEW, BAL_NEW, BAL_NEW, BAL_NEW, BAL_NEW};
+static uint32_t bal_pk[NPART];                  /* core_peak's most in this window */
+static uint8_t bal_h = 0xFF;                    /* the heaviest track, as the splits were tried for */
+static void bal_forget(void)
+{
+    uint32_t m;
+    for (m = 0; m < (1u << NPART); m++)
+        bal_got[m] = BAL_NEW;
+}
 static void core_balance(void)                  /* CPU0, after the join: the next block's split */
 {
-    static uint32_t since;
-    uint32_t k, best = w_mask, all = (1u << NPART) - 1u;
-    int32_t d, ad, bd;
-    if (++since < CORE_DWELL || bal_n < 64u)
+    uint32_t k, late, hot, h = 0, lo, mid, best, was, c[3], pk[NPART];
+    for (k = 0; k < NPART; k++)
+        if (core_peak[k] > bal_pk[k])
+            bal_pk[k] = core_peak[k];
+    if (bal_n == 512u && !bal_got[7])
+        bal_got[7] = 1, bal_late = 0;                   /* (a split's first ~0.4 s: its code not yet in the core's cache) */
+    if (bal_n < BAL_WIN)
         return;
-    d = bal_sum / (int32_t)bal_n;
-    bal_last = d;
-    bal_sum = 0;
-    bal_n = 0;
-    since = 0;
-    ad = d < 0 ? -d : d;
-    if (ad < BAL_THR)
+    bal_last = bal_sum / (int32_t)bal_n;
+    late = bal_late, hot = bal_hot;
+    bal_sum = 0, bal_n = 0, bal_late = 0, bal_hot = 0;
+    for (k = 0; k < NPART; k++)
+        pk[k] = bal_pk[k], bal_pk[k] = 0;
+    if (!late && (!hot || bal_h < NPART))
+        return;                                         /* room enough, or the split chosen holds: as it is */
+    for (k = 1; k < NPART; k++)
+        if (pk[k] > pk[h])
+            h = k;
+    if (bal_h < NPART && pk[h] < pk[bal_h] + (pk[bal_h] >> 2))
+        h = bal_h;                                      /* (clearly heavier, or the one it was) */
+    if (h != bal_h)
+        bal_h = (uint8_t)h, bal_forget();
+    if (!late && ((w_mask >> h) & 1u))
         return;
-    bd = ad;
-    for (k = 0; k < NPART; k++) {
-        uint32_t bit = 1u << k;
-        int32_t c1 = (int32_t)(core_peak[k] >> 4), c = c1 + c1 * (int32_t)CPU0_DEN / (int32_t)CPU0_NUM, nd, an;
-        if (d > 0 && (w_mask & bit) && ((w_mask & ~bit) || w_voc))   /* (3.2: the vocoder CPU1's job: none of the
-                                                         * tracks need stay) */
-            nd = d - c;                             /* CPU1 slower: this one of its tracks to CPU0 */
-        else if (d < 0 && !(w_mask & bit) && (w_mask | bit) != all)
-            nd = d + c;                             /* CPU0 slower: this one of its tracks to CPU1 */
-        else
-            continue;
-        an = nd < 0 ? -nd : nd;
-        if (an * 4 < ad * 3 && an < bd)
-            bd = an, best = w_mask ^ bit;
+    late = late > 250u ? 250u : late;
+    was = bal_got[w_mask];
+    if (was != BAL_NEW && late > 4u * was + 8u)
+        bal_forget();                                   /* (another sound, another section) */
+    bal_got[w_mask] = (uint8_t)(was == BAL_NEW || bal_got[w_mask] == BAL_NEW ? late : (was + late + 1u) >> 1);
+    lo = (h + 1u) % NPART, mid = (h + 2u) % NPART;
+    if (pk[lo] > pk[mid])
+        k = lo, lo = mid, mid = k;
+    c[0] = 1u << h | 1u << lo, c[1] = 1u << h | 1u << mid, c[2] = 1u << h;
+    best = (w_mask >> h) & 1u ? w_mask : c[0];
+    for (k = 0; k < 3u; k++) {
+        uint32_t g = bal_got[c[k]], b = bal_got[best];
+        if (b != BAL_NEW && (g == BAL_NEW || g + (b >> 2) < b))
+            best = c[k];
     }
-    {   /* (3.2, Ariel 2026-12-09) a swap too: one of CPU1's tracks to CPU0 and one of CPU0's to CPU1 (OMINOUS, JUNO SUB,
-         * a SAMPLE track and the vocoder on CPU1: one move at a time took OMINOUS to CPU0 at 1.8 x its price, and none
-         * single brought it back) */
-        uint32_t a, b;
-        for (a = 0; a < NPART; a++)
-            for (b = 0; b < NPART; b++) {
-                uint32_t ba = 1u << a, bb = 1u << b, m = w_mask ^ ba ^ bb;
-                int32_t ca, cb, nd, an;
-                if (!(w_mask & ba) || (w_mask & bb) || m == all || (!m && !w_voc))
-                    continue;
-                ca = (int32_t)(core_peak[a] >> 4), ca += ca * (int32_t)CPU0_DEN / (int32_t)CPU0_NUM;
-                cb = (int32_t)(core_peak[b] >> 4), cb += cb * (int32_t)CPU0_DEN / (int32_t)CPU0_NUM;
-                nd = d - ca + cb;
-                an = nd < 0 ? -nd : nd;
-                if (an * 4 < ad * 3 && an < bd)
-                    bd = an, best = m;
-            }
-    }
-    w_mask = best;
+    if (best != w_mask)
+        w_mask = best, bal_got[7] = 0;
 }
 #else
 static void core_balance(void)                  /* CPU0, after the join: the next block's split */
@@ -1009,7 +1032,7 @@ static void core_balance(void)                  /* CPU0, after the join: the nex
 }
 #endif
 #endif
-static void mix_part_run(track_t *t, uint32_t n, const mixbus_t *o)
+__attribute__((aligned(32))) static void mix_part_run(track_t *t, uint32_t n, const mixbus_t *o)
 {
     int32_t *b = o->b;
     uint32_t i;
@@ -1504,7 +1527,7 @@ static void mix_drums(uint32_t n)
         stem_take(TRK_DRUM, n, 1);                      /* the drums' stem */
 }
 
-static void mix_block(int32_t *out, uint32_t n)
+__attribute__((aligned(32))) static void mix_block(int32_t *out, uint32_t n)
 {
     uint32_t i, prof_t0 = PROF_NOW(), pd0;
     int32_t m0, m1;
@@ -1522,10 +1545,13 @@ static void mix_block(int32_t *out, uint32_t n)
         thr_dly = (q & 2u) ? (thr_dly + 1928 > 32767 ? 32767 : thr_dly + 1928) : (thr_dly > 1928 ? thr_dly - 1928 : 0);
     }
 #if KARMA_DUAL_CORE && KARMA_SMP && KARMA_VOC_EARLY
+    static uint32_t go_tok;
     w_vpre = 0;                                         /* (KARMA_VOC_EARLY) the vocoder on CPU1 while the events run */
     if (n <= CTL && voc_k >= 0 && voc_mode() != VOC_OFF) {
+        audio_worker_check();                           /* (nothing outstanding here) */
         w_n = n;
-        w_vpre = (uint8_t)audio_worker_submit(core1_voc, 0);
+        go_tok += 0x9E3779B1u;
+        w_vpre = (uint8_t)audio_worker_submit(core1_voc, (void *)(uintptr_t)go_tok);
     }
 #endif
 #if KARMA_PCOST
@@ -1543,8 +1569,7 @@ static void mix_block(int32_t *out, uint32_t n)
 #if KARMA_DUAL_CORE
     int w_on = 0;
 #if KARMA_SMP && KARMA_VOC_EARLY
-    if (w_vpre && !audio_worker_join())                 /* (CPU1 gave up: retired; CPU0 runs the vocoder below) */
-        w_vpre = 0;
+    if (!w_vpre)
 #endif
     audio_worker_check();                               /* (a CPU1 that faulted or misread: retired, one core) */
 #if KARMA_SMP
@@ -1553,14 +1578,28 @@ static void mix_block(int32_t *out, uint32_t n)
         w_mask = 6u;                                    /* (3.2: the vocoder off, CPU1 had only it: tracks 2 and 3 back) */
 #endif
     if (n <= CTL && (w_mask || w_voc)) {                /* (USB STEMS too: each core takes its parts' stems) */
-        w_n = n;
+        if (!w_vpre)
+            w_n = n;                                    /* (else CPU1 is reading it: set before its job) */
         w_job = w_mask;
         w_hex = (uint8_t)(KARMA_CPU1_HEX && !(TDRUM->att >= 32767 && trk_silent(TDRUM)) &&
                           (!KARMA_DRUMS_WAIT || drums_hex_any()));   /* (3.1.3: muted all through: nothing to render;
                                                          * 3.2: no HEX voice sounding: the drums in CPU0's wait) */
         w_fx = KARMA_CPU1_FX;                           /* (3.1.3: the effects on the last block's sends, fx_prev) */
+#if KARMA_SMP && KARMA_VOC_EARLY
+        if (w_vpre) {
+            GO_STORE(go_tok);                           /* (CPU1 has the job already: on to its tracks) */
+            w_on = 1;
+        } else
+#endif
         w_on = audio_worker_submit(core1_parts, 0);
     }
+#if KARMA_SMP && KARMA_VOC_EARLY
+    else if (w_vpre) {                                  /* (no job for its tracks: never now, CPU1 must not wait on) */
+        GO_STORE(~go_tok);
+        if (!audio_worker_join())
+            w_vpre = 0;
+    }
+#endif
     if (w_on) {
 #if KARMA_FLIPS
         flip_probe(0);                                  /* (test 4: the same reads on CPU0, at the same time) */

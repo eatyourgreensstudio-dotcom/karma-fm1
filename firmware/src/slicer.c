@@ -49,7 +49,7 @@ static const uint8_t SL_DEN[6] = {2, 4, 8, 3, 6, 12};   /* P_SLRATE (N_SLDIV): a
 #if KARMA_BT
 /* (3.3) STUT's recordings lend their 32 KB to Bluetooth audio (bt_radio.c) while it is on: STUT pauses (no recording,
  * no repeat; GATE works on), and the space is cleared before either takes it */
-uint8_t karma_bt_share[KARMA_BT_SHARE_BYTES] __attribute__((section(".pool"), aligned(32)));   /* (bt_karma.h) */
+uint8_t karma_bt_share[KARMA_BT_SHARE_BYTES] __attribute__((section(".pool.b"), aligned(32)));   /* (bt_karma.h) */
 volatile uint8_t karma_bt_owns;                 /* 1: Bluetooth's (bt_radio.c bt_take / bt_give) */
 _Static_assert(NTRK * SL_LEN * 2u == KARMA_BT_SHARE_BYTES, "STUT's space: as bt_karma.h");
 #define sl_buf ((int16_t (*)[SL_LEN])(void *)karma_bt_share)
@@ -163,7 +163,7 @@ static void sl_seg(const track_t *t, sl_t *s, int16_t *buf, int32_t *b, uint32_t
 }
 
 /* the step clock over n samples and the SLICER on b (0: the clock only, the track is silent) */
-static void slicer_track(const track_t *t, int32_t *b, uint32_t n)
+__attribute__((aligned(32))) static void slicer_track(const track_t *t, int32_t *b, uint32_t n)
 {
     uint32_t k = (uint32_t)(t - trk), i = 0, bpm = (uint32_t)song.g[G_BPM];
     sl_t *s = &sl[k];

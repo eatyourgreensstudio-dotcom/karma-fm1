@@ -473,7 +473,7 @@ static inline void drum_voice_sends(uint32_t k, int own_only, int32_t *rs, int32
  * METAL, GLITCH, ROOM, then 808, 909 (the rest: 1). The HEX kits' (2026-10-26, the LXR's voices): their grooves as
  * loud as the HEX kits' before (tests/hex_demo.c), each sound's LEVEL set by tools/level_hexkits.py */
 static const uint16_t DRUM_KIT_TRIM[7] = {160, 145, 96, 149, 183, 215, 256};
-static inline void drums_mix(int32_t *ml, int32_t *mr, int32_t *rev, int32_t *dly, int32_t *mono, uint32_t n)
+__attribute__((aligned(32))) static inline void drums_mix(int32_t *ml, int32_t *mr, int32_t *rev, int32_t *dly, int32_t *mono, uint32_t n)
 {
     uint32_t k, i;
     int32_t lvl = song.g[G_DRLVL] * 200, send, dsend, csend, pk = drums.peak;

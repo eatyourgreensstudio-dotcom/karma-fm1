@@ -139,6 +139,12 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
             modal_calm_half(calm_no);                   /*  MODAL's modes after ~1 s) */
         }
         song.cpu_q8 = (song.cpu_q8 * 15u + (us * 256u) / (HALF_FRAMES * 1000000u / FS)) / 16u;
+#if KARMA_DUAL_CORE && KARMA_BAL_MEAS
+        if (fm1_ms > 12000u) {                          /* (not the start's: the caches cold, the project loading) */
+            bal_hot += shed_over & 1u;                  /* (3.2) the split between the cores: fx.c core_balance */
+            bal_late += fm1_audio_free_half() != half;
+        }
+#endif
         if (fm1_audio_free_half() != half)
             felucca_dbg.late++;                         /* the DMA moved on while we rendered */
         felucca_dbg.halves++;

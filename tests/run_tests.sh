@@ -164,6 +164,9 @@ $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/regress" tests/regress.c $PLX -lm
 # SKIP_CPU_VALGRIND=1 to time instead, which is only a rough check)
 if [ -z "$SKIP_CPU_VALGRIND" ] && command -v valgrind >/dev/null 2>&1; then export CPU_VALGRIND=1; fi
 run "regression: golden renders, health, voices, CPU budget" "$OUT/regress" tests/golden.txt tests/cpu_baseline.txt
+# (3.2) the split of the tracks between the cores, from made-up late halves (fx.c core_balance)
+$CC -O2 -w -DKARMA_DUAL_CORE=1 -include tests/dualcore_host.h -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Itests -o "$OUT/balance_test" tests/balance_test.c $PLX -lm
+run "two cores: which tracks CPU1 plays, chosen by the late halves" "$OUT/balance_test"
 # (3.1.3) two cores (CPU1's job run at the join, tests/dualcore_host.h): every golden render the same, and the HEX voices
 # on CPU1 give the one-core output bit for bit
 $CC -O2 -w -DKARMA_DUAL_CORE=1 -DKARMA_FX_WAIT=0 -include tests/dualcore_host.h -Ibuild/gen -Ifirmware/src -o "$OUT/regress_dual" tests/regress.c $PLX -lm

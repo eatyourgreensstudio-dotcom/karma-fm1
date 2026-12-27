@@ -44,7 +44,7 @@ if os.environ["KARMA_BT"] == "1":
     os.environ.setdefault("FELUCCA_CDC", "0")
 CFLAGS = ["-Os", "-ffunction-sections", "-fno-builtin", "-Wall", "-Wno-unused-function"]
 if os.environ.get("KARMA_BT", "0") not in ("", "0"):
-    CFLAGS.append("-fdata-sections")                  # (3.3: with the link's --gc-sections, unused tables go too)
+    pass  # CFLAGS.append("-fdata-sections")                  # (3.3: with the link's --gc-sections, unused tables go too)
 for _k in ("KARMA_CPU1_HEX", "KARMA_CPU1_FX", "KARMA_T5_RAM", "KARMA_FX_WAIT", "KARMA_BAL_MEAS"):              # (3.1.3 test builds: 0 = that work on CPU0, as 3.1.2)
     if os.environ.get(_k):
         CFLAGS.append("-D%s=%s" % (_k, os.environ[_k]))

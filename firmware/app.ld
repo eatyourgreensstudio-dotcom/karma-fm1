@@ -21,14 +21,14 @@ MEMORY
 }
 SECTIONS
 {
-    .text : { KEEP(*(.text.crt0)) *(.text*) *(.rodata*) . = ALIGN(4); _etext = .; } > XIP
+    .text : { KEEP(*(.text.crt0)) *(EXCLUDE_FILE(*bt/*.o) .text*) *(EXCLUDE_FILE(*bt/*.o) .rodata*) *(.text*) *(.rodata*) . = ALIGN(4); _etext = .; } > XIP
     .ram_text : { _rt_start = .; KEEP(*(.ram_text*)) . = ALIGN(4); _rt_end = .; } > RAMTEXT AT > XIP
     _rt_load = LOADADDR(.ram_text);
     .ram_bss (NOLOAD) : { . = ALIGN(32); _rbss_start = .; *(.ram_bss*) . = ALIGN(4); _rbss_end = .; } > RAMTEXT   /* (3.1.5: zeroed by its owner) */
-    .data : { . = ALIGN(4); _data_start = .; *(.data*) *(.sdata*) . = ALIGN(4); _data_end = .; } > RAM AT > XIP
+    .data : { . = ALIGN(4); _data_start = .; *(EXCLUDE_FILE(*bt/*.o) .data*) *(EXCLUDE_FILE(*bt/*.o) .sdata*) *(.data*) *(.sdata*) . = ALIGN(4); _data_end = .; } > RAM AT > XIP
     _data_load = LOADADDR(.data);
-    .bss (NOLOAD) : { _bss_start = .; *(.bss*) *(.sbss*) *(COMMON) . = ALIGN(4); _bss_end = .; } > RAM
-    .pool (NOLOAD) : { _pool_start = .; *(.pool*) . = ALIGN(4); _pool_end = .; } > POOL
+    .bss (NOLOAD) : { _bss_start = .; *(EXCLUDE_FILE(*bt/*.o) .bss*) *(EXCLUDE_FILE(*bt/*.o) .sbss*) *(COMMON) *(.bss*) *(.sbss*) . = ALIGN(4); _bss_end = .; } > RAM
+    .pool (NOLOAD) : { _pool_start = .; *(.pool.a) *(.pool.b) *(.pool*) . = ALIGN(4); _pool_end = .; } > POOL
     .noinit (NOLOAD) : { *(.noinit*) } > NOINIT
     .cpu1_stacks (NOLOAD) : { . = ALIGN(32); _cpu1_stacks_lo = .; KEEP(*(.cpu1_stacks)) _cpu1_stacks_hi = .; } > CPU1STK
     _cpu1_ustack_top = _cpu1_stacks_lo + 0xF80;

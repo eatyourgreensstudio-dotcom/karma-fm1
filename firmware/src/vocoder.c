@@ -308,7 +308,7 @@ static uint32_t voc_notes(uint32_t m, float *inc, float *rinc)   /* each note's 
 #define KARMA_VOC_RAM 1
 #endif
 #if defined(FM1_TICKS_PER_US) && KARMA_VOC_RAM && VOC_LITE
-#define VOC_HOT __attribute__((section(".ram_text.voc"), noinline))   /* (3.2, Ariel 2026-12-09: with the vocoder on CPU1
+#define VOC_HOT __attribute__((section(".ram_text.voc"), noinline, aligned(32)))   /* (3.2, Ariel 2026-12-09: with the vocoder on CPU1
                                                          * the SAMPLE track there cost 2 .. 3 x: the vocoder's 6 KB through
                                                          * CPU1's cache pushed the tracks' code out) the bands in RAM, as
                                                          * TIMER5's FM1_HOT: not through the cache */
@@ -417,7 +417,7 @@ static __attribute__((noinline, cold)) void voc_off(void)   /* off: its states c
         smp_chord.seen = 0;
 }
 /* the vocoder's block: out to the mix, SMP's sends and its stem (stem: 0 unless USB STEMS) */
-static void voc_run(int32_t *mix_l, int32_t *mix_r, int32_t *sc, int32_t *sd, int32_t *sr, int32_t *stem, uint32_t n)
+__attribute__((aligned(32))) static void voc_run(int32_t *mix_l, int32_t *mix_r, int32_t *sc, int32_t *sd, int32_t *sr, int32_t *stem, uint32_t n)
 {
     const track_t *t = &trk[voc_k >= 0 ? voc_k : 0];
     voc_arg_t A;

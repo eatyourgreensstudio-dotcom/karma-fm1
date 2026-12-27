@@ -48,7 +48,7 @@ static void juno_note_on(track_t *t, voice_t *v)
     (void)v;
 }
 
-static void juno_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+__attribute__((aligned(32))) static void juno_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
     juno_slot_t *J = juno_slot(t);

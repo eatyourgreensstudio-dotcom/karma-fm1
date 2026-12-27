@@ -2624,7 +2624,7 @@ static uint32_t mclk_adv(uint32_t n)               /* units to advance this bloc
 /* everything that happens between two rendered blocks: transport, input, the steps of every
  * track at the clock, the click, the rolls and the arps; then the clock moves on by n samples */
 static uint32_t mi_trk_held[NTRK][4];          /* (3.0.4) the notes MIDI in holds on each track (midi_in_lost) */
-static void events_block(uint32_t n)
+__attribute__((aligned(32))) static void events_block(uint32_t n)
 {
     uint32_t i, pr, adv;
     PC_T0();                                    /* (3.1.5 test 14: the measuring build times the parts) */

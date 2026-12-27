@@ -13,7 +13,7 @@
 #endif
 #define SMP_FS 22050u
 #define SMP_ROOT 60                                     /* C4: the take at its own pitch */
-static uint8_t smp_mem[SMP_N] __attribute__((section(".pool")));   /* mu-law, its bits turned over (0 = silence) */
+static uint8_t smp_mem[SMP_N] __attribute__((section(".pool.a")));   /* mu-law, its bits turned over (0 = silence) */
 static struct {
     volatile uint8_t on;                                /* recording (the audio ISR writes) */
     volatile uint32_t len;                              /* the take's samples (growing while it records) */
@@ -282,7 +282,7 @@ static void smp_note_on(track_t *t, voice_t *v)
     v->ph[0] = e[3] ? st + span - 1u : st, v->ph[1] = 0;
     v->s[3] = 1, v->s[4] = 0, v->s[7] = SMP_REL;
 }
-static void smp_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+__attribute__((aligned(32))) static void smp_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     uint32_t i, idx = v->ph[0], fr = v->ph[1], inc, st = (uint32_t)v->s[0], end = (uint32_t)v->s[1];
     int32_t dir = v->s[2], age = v->s[4], mode = clamp(t->p[P_E5], SMP_ONE, SMP_LOOP), rel = v->s[7], g = smp_gain;

@@ -86,7 +86,7 @@ static void arrangement_apply(uint32_t scene)
 
 /* ---- song mode keeps the loop you made: PLAY in song mode puts it aside (each section then plays
  * over the tracks), STOP (or the song's end) brings it back */
-static project_t song_keep __attribute__((section(".pool")));
+static project_t song_keep __attribute__((section(".pool.a")));
 static uint8_t song_kept;
 static int8_t song_keep_sec = -1;              /* the section the loop was, before the song */
 static int8_t song_keep_fresh = -1;            /* .. and the part just stored then (sec_fresh) */

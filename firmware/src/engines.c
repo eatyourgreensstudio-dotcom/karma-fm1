@@ -57,9 +57,9 @@ static const engine_t ENG_GONE = {
 typedef union { acid_slot_t acid; juno_slot_t juno; } eng_arena0_t;
 typedef union { uint32_t phys[PHYS_ARENA / 4u]; } eng_arena1_t;
 typedef union { prism_slot_t prism[NVOICE]; uint64_t plx[(sizeof(void *) == 8u ? 16704u : 16640u) / 8u]; } eng_arena2_t;
-static eng_arena0_t eng_arena0 __attribute__((section(".pool")));
-static eng_arena1_t eng_arena1 __attribute__((section(".pool")));
-static eng_arena2_t eng_arena2 __attribute__((section(".pool")));
+static eng_arena0_t eng_arena0 __attribute__((section(".pool.a")));
+static eng_arena1_t eng_arena1 __attribute__((section(".pool.a")));
+static eng_arena2_t eng_arena2 __attribute__((section(".pool.a")));
 static void *const ENG_ARENA[NPART] = {&eng_arena0, &eng_arena1, &eng_arena2};
 static const uint32_t ENG_ARENA_N[NPART] = {sizeof eng_arena0, sizeof eng_arena1, sizeof eng_arena2};
 static uint8_t eng_arena_own[NPART];            /* the engine + 1 whose state is in it, 0 = none */
