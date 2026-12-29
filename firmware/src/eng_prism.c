@@ -110,9 +110,10 @@ static void prism_slot_init(track_t *t, voice_t *v)      /* the slot set for the
     prism_slot_t *sl = prism_slot(t, v);
     uint32_t model = prism_model(t), p = (uint32_t)(t - trk);
     v->s[5] = (int32_t)model + 1;
-    if (sl && model != PRM_FOLD && p < NPART)            /* (2026-10-31, Ariel's song: CHORD here, Plaits' MODAL in the next
+    if (sl && p < NPART)                                 /* (2026-10-31, Ariel's song: CHORD here, Plaits' MODAL in the next
                                                           * section ran the instance this slot had written over: a crash at
-                                                          * the second pass) Plaits' instances in this arena start over */
+                                                          * the second pass) Plaits' instances in this arena start over
+                                                          * (FOLD too: it keeps no state, but the slot is cleared below) */
         memset(plx_ready[p], 0, sizeof plx_ready[p]);
     if (sl)
         memset(sl, 0, sizeof *sl);                       /* (as on a fresh FM-1: what another model left is not this one's) */
