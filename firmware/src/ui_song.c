@@ -154,6 +154,16 @@ static void song_bank_draw(void)
     cv_text(4, 50, &FONT_S, "song: parts order loop", RGB(118, 118, 126));
     cv_blit(0, 172);
 }
+static uint32_t play_key(void)                   /* PLAY on the song screens, and the editor's SONG: 0, 2 it cannot */
+{
+    if (!song.playing && arrangement_enabled && !arr_valid(&arrangement, arrangement_ready())) {
+        ui_message("EMPTY SECTION: REC");
+        return 2;
+    }
+    transport_req = song.playing ? 2 : 1;
+    return 0;
+}
+
 static void song_bank_input(uint32_t pressed, uint32_t home)
 {
     static const char *const GO[3] = {"ERASE", "LOAD", "SAVE"};
@@ -161,10 +171,7 @@ static void song_bank_input(uint32_t pressed, uint32_t home)
     int32_t steps;
     if (home == 1u) { song_bank = 0; go_home(); return; }
     if (pressed & (1u << panel.btn[B_PLAY])) {         /* (PLAY as on the SONG screen) */
-        if (!song.playing && arrangement_enabled && !arr_valid(&arrangement, arrangement_ready()))
-            ui_message("EMPTY SECTION: REC");
-        else
-            transport_req = song.playing ? 2 : 1;
+        (void)play_key();
     }
     for (k = 0; k < 4u; k++) {
         steps = panel_enc(EN_K1 + k);
@@ -220,6 +227,12 @@ static void song_edit_tap(void)
     }
 }
 
+static void song_mode_flip(void)                 /* (here, HOME's layer and the editor's SONG) */
+{
+    arrangement_enabled ^= 1u;
+    ui_message(arrangement_enabled ? "SONG MODE" : "LOOP MODE");
+}
+
 static void song_screen_input(uint32_t pressed, uint32_t home)
 {
     uint32_t k, b;
@@ -236,9 +249,7 @@ static void song_screen_input(uint32_t pressed, uint32_t home)
         if ((b == B_PLAY || b == B_REC) && ft_owns_press())
             continue;                            /* (they close a free take: seq.c) */
         if (b == B_PLAY) {
-            if (!song.playing && arrangement_enabled && !arr_valid(&arrangement, arrangement_ready())) {
-                ui_message("EMPTY SECTION: REC");
-            } else transport_req = song.playing ? 2 : 1;
+            (void)play_key();
         } else if (b == B_SEQ) {
             open_family(FAM_SEQ);
         } else if (b == B_SAVE || b == B_REC || b == B_OCTDN || b == B_OCTUP) {
@@ -248,8 +259,7 @@ static void song_screen_input(uint32_t pressed, uint32_t home)
                 arrangement_save();
                 song_store_armed = 0;
             } else if (b == B_OCTDN) {
-                arrangement_enabled ^= 1u;
-                ui_message(arrangement_enabled ? "SONG MODE" : "LOOP MODE");
+                song_mode_flip();
             } else if (b == B_OCTUP) {                   /* load: a second press within 3 s (unsaved work goes) */
                 if (song_load_armed && (int32_t)(fm1_ms - song_store_deadline) <= 0) {
                     song_load_armed = 0;

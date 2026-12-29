@@ -30,7 +30,8 @@ enum { ED_INFO = 1, ED_GET, ED_SET, ED_DUMP, ED_DESC, ED_STEP_GET, ED_STEP_SET, 
        ED_FM6_GET = 68, ED_FM6_PUT, ED_FM6_LIST, ED_FM6_ERASE,                  /* v9: FM6 patches (Felucca's numbers) */
        ED_STAT = 90,                                                            /* (3.0.4) the load and the USB, read only */
        ED_PCOST = 91, ED_PVAR = 92, ED_CRASH = 93,
-       ED_PROF = 94 };                                                          /* (3.1.3) where mix_block's time goes, read only */                                                         /* (3.0.5) KARMA_PCOST builds: the stages' time */
+       ED_PROF = 94,                                          /* (3.1.3) where mix_block's time goes, read only */                                                         /* (3.0.5) KARMA_PCOST builds: the stages' time */
+       ED_SONG = 95 };                                         /* the saved songs, SONG MODE, PLAY (editor.c ed_song) */
 /* v10 (SLOOP 2.5): DSYN_LIST .. DSYN_PLAY = 72..76, editor_dsyn.c; backup object 9 = the SYN kits */
 #define ED_PROTO 11u                                   /* the protocol version INFO ends with */
 
@@ -410,9 +411,16 @@ static uint32_t ed_bk_r32(const uint8_t *a)
     return (uint32_t)a[0] | (uint32_t)a[1] << 7 | (uint32_t)a[2] << 14 | (uint32_t)a[3] << 21 | (uint32_t)a[4] << 28;
 }
 
+#define ED_BK_SONG 40u                                  /* 40..42: the saved songs as stored (project.c song_hdr_t). Not in
+                                                         * LIST (a backup stays what it was): SONG (95) names them */
 static const uint8_t *ed_bk_obj(uint32_t id, uint32_t *len)   /* 0 = no such object; *len 0 = empty */
 {
+    st_hdr_t h;
     *len = 0;
+    if (song_info_of(id - ED_BK_SONG) && st_current(OBJ_SONG0 + id - ED_BK_SONG, &h) >= 0) {
+        *len = h.len;
+        return st_buf;                                    /* (until the next flash access) */
+    }
     if (id == 0u) {
         *len = sizeof(project_t);
         return ED_BK_RAW;
@@ -467,6 +475,8 @@ static uint32_t ed_bk_commit(void)
     uint32_t id = ed_bk_id, n = ed_bk_len;
     if (ed_bk_pos != n || st_crc32(raw, n) != ed_bk_crc)
         return 2;
+    if (id >= ED_BK_SONG)
+        return ed_flash_busy() ? 3u : song_put(id - ED_BK_SONG, n);
     if (id == 1u)
         return settings_restore(raw, n);
     if (id <= 5u)
@@ -520,6 +530,49 @@ static uint32_t ed_bk_commit(void)
     return 1;
 }
 
+static void ed_bk_sum(const uint8_t *p, uint32_t len)     /* an object's length and CRC-32 */
+{
+    ed_bk_u32(len);
+    ed_bk_u32(st_crc32(p, len));
+}
+
+/* SONG (95): SAVE > SONGS and SONG MODE from the computer (web/EDITOR_PROTOCOL.md) */
+static void ed_song(const uint8_t *a, uint32_t na)
+{
+    uint32_t k, len, rc = 1;
+    if (!na) {
+        ed_b(1);
+        ed_b(song.playing);
+        ed_b(arrangement_enabled);
+        ed_b(NSONG);
+        for (k = 0; k < NSONG; k++) {
+            const uint8_t *p = ed_bk_obj(ED_BK_SONG + k, &len);
+            ed_b(song_info_of(k) >> 7);
+            ed_b(song_info_of(k) & 15u);
+            ed_bk_sum(p, len);
+        }
+        return;
+    }
+    if (na == 2u && a[0] - 1u < 2u) {                     /* 1 LOAD, 2 SAVE */
+        rc = song_go(a[0], a[1]);
+        ed_bk_valid = ed_bk_put = 0;                      /* (proj_tmp was their scratch: LIST again) */
+    } else if (na == 2u && a[0] == 4u && !a[1]) {         /* 4 0 STOP */
+        transport_req = 2;
+        rc = 0;
+    } else if (na == 2u && a[0] - 3u < 2u && a[1] < 2u) { /* 3 LOOP / SONG MODE, 4 1 PLAY as the key */
+        rc = 3;
+        if (!ed_flash_busy() && !(srec && a[0] == 3u)) {
+            rc = a[0] == 4u ? play_key() : 0u;
+            if (a[0] == 3u && arrangement_enabled != a[1])
+                song_mode_flip();
+        }
+    }
+    ui.force = 1;
+    ed_b(a[0]);
+    ed_b(na > 1u ? a[1] : 0u);
+    ed_b(rc);
+}
+
 static int ed_backup(uint32_t cmd, const uint8_t *a, uint32_t na)   /* 1: a backup command (reply built) */
 {
     uint32_t i, len, rc;
@@ -540,8 +593,7 @@ static int ed_backup(uint32_t cmd, const uint8_t *a, uint32_t na)   /* 1: a back
             if (ED_BK_IDS[i] == 10u && !len)
                 continue;                                 /* (nothing learned: not in the list) */
             ed_b(ED_BK_IDS[i]);
-            ed_bk_u32(len);
-            ed_bk_u32(st_crc32(p, len));
+            ed_bk_sum(p, len);
             fm1_wdt_feed();                               /* (a sample slot: up to 80 KiB through the CRC) */
         }
         return 1;
@@ -550,7 +602,8 @@ static int ed_backup(uint32_t cmd, const uint8_t *a, uint32_t na)   /* 1: a back
         uint32_t off = na >= 6u ? ed_bk_r32(a + 1) : 0u, count = na >= 8u ? (uint32_t)a[6] | (uint32_t)a[7] << 7 : 0u;
         p = na >= 1u ? ed_bk_obj(a[0], &len) : 0;
         rc = na != 8u || !p || !count || count > 256u || off > len || count > len - off ? 1u
-             : !ed_bk_valid || (a[0] == 0u && ed_bk_put) ? 5u : 0u;   /* 5: LIST first (the snapshot is gone) */
+             : a[0] < ED_BK_SONG && (!ed_bk_valid || (a[0] == 0u && ed_bk_put)) ? 5u : 0u;   /* 5: LIST first (the
+                                                           * snapshot is gone; the songs are read from the flash) */
         ed_b(na ? a[0] : 127u);
         ed_b(rc);
         ed_bk_u32(off);
@@ -565,7 +618,7 @@ static int ed_backup(uint32_t cmd, const uint8_t *a, uint32_t na)   /* 1: a back
         rc = 1;
         if (!flash_ok) {
             rc = 4;
-        } else if (op == 0u && na == 12u && (id <= 10u)) {  /* begin: id, length (5), CRC-32 (5) */
+        } else if (op == 0u && na == 12u && (id <= 10u || id - ED_BK_SONG < NSONG)) {  /* begin: id, length (5), CRC-32 (5) */
             len = ed_bk_r32(a + 2);
             if (id >= 2u || len) {                        /* (the working project and the settings are never empty) */
                 if (len <= sizeof proj_tmp) {
@@ -593,7 +646,7 @@ static int ed_backup(uint32_t cmd, const uint8_t *a, uint32_t na)   /* 1: a back
             rc = ed_bk_commit();
             ed_bk_put = 0;
             if (!rc) {
-                sync_reload = 1;
+                sync_reload |= id < ED_BK_SONG;           /* (a saved song: the one on the FM-1 is the same) */
                 ui.force = 1;
             }
         } else if (op == 3u && na == 2u) {                /* abort */
@@ -1010,6 +1063,11 @@ KARMA_BT_SMALL static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the b
         ed_bk_u32(spk.step);
 #endif
         break;
+#if FELUCCA_FLASH
+    case ED_SONG:
+        ed_song(a, na);
+        break;
+#endif
     case ED_PROF:                                          /* (3.1.3) mix_block's parts (fx.c PF_*): the blocks, then each part's
                                                             * us summed and its worst block's, since the last read (then 0),
                                                             * any build; console `prof` without the console (tools/karma_prof.py) */

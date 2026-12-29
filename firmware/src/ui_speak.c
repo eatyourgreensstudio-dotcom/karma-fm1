@@ -7,6 +7,9 @@
  * screen's own short words ("CUT", "ENG") are put into words by the reader with KARMA's words file
  * (firmware/words.tsv, published with the site). Messages (ui_say) are sent where they are shown. */
 
+#ifndef KARMA_BT_SMALL
+#define KARMA_BT_SMALL           /* (the host tests: no felucca.c) */
+#endif
 static char sp_buf[ANN_MAX + 1];                      /* the sentence being built (not on the stack) */
 static struct {
     uint32_t ctx, snd;                                 /* the page and the sound last said */
@@ -33,7 +36,7 @@ static void sp_sep(void)                               /* ", " between items, ""
 }
 
 /* knob c as the screen shows it: "CUT 13%", "TRACK 1 of 4" ("/4" would be read as a quarter); "" if blank */
-static void sp_knob(uint32_t c, char *d, uint32_t cap)
+KARMA_BT_SMALL static void sp_knob(uint32_t c, char *d, uint32_t cap)
 {
     const char *l = opk.lab[c], *v = opk.val[c], *u = opk.unit[c];
     d[0] = 0;
@@ -336,7 +339,7 @@ static uint32_t sp_sound_sig(void)
 }
 
 /* the whole screen: the page, the track and its sound, the knobs, the tempo, playing or not */
-static void sp_screen(int all)
+KARMA_BT_SMALL static void sp_screen(int all)
 {
     uint32_t c;
     char k[24], n[8];

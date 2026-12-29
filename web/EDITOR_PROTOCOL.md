@@ -284,7 +284,7 @@ empty). Numbers are 5 × 7 bit (u35, LSB first); data is pack7.
 | --- | --- | --- |
 | 34 BK_LIST | — | rc (0 ok, 4 no flash), count, then per object: id, length u35, CRC-32 u35 (zlib). Takes a snapshot of the working project and the settings for GET |
 | 35 BK_GET | id, offset u35, count (2 × 7 bit, 1..256) | id, rc (0 ok, 1 arguments, 5 the snapshot is gone: LIST again), offset u35, count, pack7 data |
-| 36 BK_PUT | op 0 begin: id 0..9 (8: v9, 9: v10), length u35, CRC-32 u35 · op 1 data: id, offset u35, pack7 (≤ 256 bytes, in order) · op 2 commit: id · op 3 abort: id | op, id, rc: 0 ok, 1 arguments, 2 not a valid object (CRC, magic, sizes, ranges), 3 stop the song first (projects and preset banks; since 2.5 the settings too when their song order differs), 4 flash, 5 no begin for this object (or more than 15 s ago) |
+| 36 BK_PUT | op 0 begin: id 0..9 (8: v9, 9: v10; 40..42: SONG below), length u35, CRC-32 u35 · op 1 data: id, offset u35, pack7 (≤ 256 bytes, in order) · op 2 commit: id · op 3 abort: id | op, id, rc: 0 ok, 1 arguments, 2 not a valid object (CRC, magic, sizes, ranges), 3 stop the song first (projects and preset banks; since 2.5 the settings too when their song order differs), 4 flash, 5 no begin for this object (or more than 15 s ago) |
 
 A restore stages one object in RAM (the project load buffer), checks it at the commit as a load checks it
 (projects: magic, size and sum, older formats converted; banks: magic, record size, slot count; settings:
@@ -426,6 +426,25 @@ restore takes 32 and 36 bytes too: the map alone, the map and the channels). BK_
 backup is one an older editor reads. Its commit checks every entry
 (a CC that learns, a parameter the firmware knows; the others become empty), writes it with the settings, and answers rc 3
 while the song plays. A device before 2.6 answers its begin with rc 5: the editor skips it.
+
+## SONG: the saved songs (after KARMA 3.2)
+
+SAVE > SONGS, SONG MODE and PLAY from the computer. An older firmware does not answer: send the first form to know.
+
+| cmd | Request args | Reply args |
+| --- | --- | --- |
+| 95 SONG | — | 1 (this command's version), playing 0/1, SONG MODE 0/1, the number of songs (3), then per song: used 0/1, its parts (bit k: part A + k), length u35, CRC-32 u35 of its content as stored |
+| 95 SONG | op, value: 1 k LOAD song k · 2 k SAVE the song on the FM-1 into song k · 3 v LOOP MODE (0) / SONG MODE (1) · 4 v STOP (0) / PLAY (1), as the key | op, value, rc: 0 done, 1 arguments, 2 empty or unreadable (4 1: the order plays an empty part), 3 stop first (4 1: it plays), 4 the flash, 5 too big |
+
+- LOAD pushes `RELOAD` (watched) and writes up to seven sectors before it answers: allow a few seconds. LOAD and SAVE use
+  the backup's staging RAM: `BK_GET` of objects 0..10 then answers rc 5 (LIST again).
+- PLAY in SONG MODE stops at the end of the order (unless it repeats), as with the key.
+- Backup objects **40**, **41**, **42** are songs 1..3 as stored: `song_hdr_t` (56 bytes: "SNG1", the parts, 3 reserved, the
+  song order as in object 1, five lengths u16 for parts A..D and the loop, 2 reserved), then each part in use and the loop,
+  XORed with the one before and packed as an LZ4 block (`firmware/src/lz.h`); 3840 bytes at most. `BK_LIST` does not name
+  them (a backup stays what it was): `SONG` has their lengths and CRCs, and `BK_GET` of them needs no LIST. The commit of a
+  `BK_PUT` checks the song as a LOAD does (header, order, every part) before it writes: rc 2 leaves the saved song as it was,
+  rc 3 while the song plays. Length 0 empties the slot. The song on the FM-1 is not touched, and no `RELOAD` is pushed.
 
 ## Notes for the editor
 

@@ -1401,7 +1401,7 @@ static int song_blob(const uint8_t *pay, const song_hdr_t *h, uint32_t i, uint8_
     return proj_ok((const project_t *)dst) ? 0 : -1;
 }
 
-static void song_save(uint32_t k)
+static uint32_t song_save(uint32_t k)
 {
     uint8_t *out = (uint8_t *)&autosave_buf, *dl = (uint8_t *)&proj_tmp;   /* (scratch: both refilled before use) */
     const uint8_t *prev = 0;
@@ -1424,7 +1424,7 @@ static void song_save(uint32_t k)
         n = lz_pack(dl, sizeof(project_t), out + pos, ST_PAYLOAD_MAX - pos, ht);
         if (!n) {
             ui_message("SONG TOO BIG");
-            return;
+            return 5;
         }
         h.len[i] = (uint16_t)n;
         pos += n;
@@ -1433,46 +1433,57 @@ static void song_save(uint32_t k)
     memcpy(out, &h, sizeof h);
     if (st_save(OBJ_SONG0 + k, out, pos)) {
         ui_message("SAVE ERROR");
-        return;
+        return 4;
     }
     song_scan(k);
     {
         char b[4] = {(char)('1' + k), 0};
         ui_say(song_info[k] ? "SAVED SONG " : "SAVE ERROR ", b);
     }
+    return song_info[k] ? 0u : 4u;
 }
 
-static void song_load(uint32_t k)
+/* the n bytes in autosave_buf as a song: its header into *h, every part unpacked (proj_tmp and st_buf in turn: the main
+ * loop's scratch; not song_keep, a MIDI START in between puts the loop there). 0: not one a load can take */
+static int song_check(uint32_t n, song_hdr_t *h)
+{
+    const uint8_t *pay = (const uint8_t *)&autosave_buf, *prev = 0;
+    uint8_t *a = (uint8_t *)&proj_tmp, *b = st_buf, *cur;
+    uint32_t i, tot = sizeof *h;
+    memcpy(h, pay, sizeof *h);
+    for (i = 0; i < SONG_BLOBS; i++)
+        tot += h->len[i];
+    if (h->magic != SONG_MAGIC || tot != n || (h->parts & ~15u) || !h->len[4] ||
+        !arr_valid(&h->arr, 15u))                /* (an order over empty parts: as one edited on the SONG screen) */
+        return 0;
+    for (i = 0; i < SONG_BLOBS; i++) {
+        if (i < 4u && !((h->parts >> i) & 1u))
+            continue;
+        cur = prev == a ? b : a;
+        if (song_blob(pay, h, i, cur, prev))
+            return 0;
+        prev = cur;
+    }
+    return 1;
+}
+
+static uint32_t song_load(uint32_t k)
 {
     const uint8_t *pay = (const uint8_t *)&autosave_buf;
-    uint8_t *a = (uint8_t *)&proj_tmp, *b = (uint8_t *)&song_keep, *cur;
+    uint8_t *a = (uint8_t *)&proj_tmp;
     const uint8_t *prev = 0;
     song_hdr_t h;
-    uint32_t i, tot = sizeof h;
+    uint32_t i;
     int n = st_load(OBJ_SONG0 + k, &autosave_buf, sizeof autosave_buf);
     if (n < (int)sizeof h) {
         ui_message("EMPTY SONG");
-        return;
+        return 2;
     }
-    memcpy(&h, pay, sizeof h);
-    for (i = 0; i < SONG_BLOBS; i++)
-        tot += h.len[i];
-    if (h.magic != SONG_MAGIC || tot != (uint32_t)n || (h.parts & ~15u) || !h.len[4] ||
-        !arr_valid(&h.arr, 15u)) {               /* (an order over empty parts: as one edited on the SONG screen) */
+    if (!song_check((uint32_t)n, &h)) {         /* every part checked first: a bad one leaves the FM-1 as it was */
         ui_message("SONG UNREADABLE");
-        return;
+        return 2;
     }
-    for (i = 0; i < SONG_BLOBS; i++) {          /* every part checked first: a bad one leaves the FM-1 as it was */
-        if (i < 4u && !((h.parts >> i) & 1u))
-            continue;
-        cur = prev == a ? b : a;
-        if (song_blob(pay, &h, i, cur, prev)) {
-            ui_message("SONG UNREADABLE");
-            return;
-        }
-        prev = cur;
-    }
-    prev = 0;                                   /* then for real: the parts into the slots */
+    /* then for real: the parts into the slots */
     for (i = 0; i < 4u; i++) {
         uint8_t *dst = (uint8_t *)&proj_slot[i];
         if (!((h.parts >> i) & 1u)) {
@@ -1497,6 +1508,21 @@ static void song_load(uint32_t k)
         char s[4] = {(char)('1' + k), 0};
         ui_say("LOADED SONG ", s);
     }
+    return 0;
+}
+
+/* the editor's backup object of song k (editor.c, stopped, flash_ok): the n bytes in proj_tmp, checked as a load would,
+ * into its slot; n 0: an empty one. The song on the FM-1 is not touched. 0 ok, 2 not a song, 4 the flash */
+static uint32_t song_put(uint32_t k, uint32_t n)
+{
+    song_hdr_t h;
+    uint32_t rc;
+    memcpy(&autosave_buf, &proj_tmp, sizeof autosave_buf);
+    if (n && !song_check(n, &h))
+        return 2;
+    rc = st_save(OBJ_SONG0 + k, &autosave_buf, n) ? 4u : 0u;
+    song_scan(k);
+    return rc;
 }
 
 static void song_erase(uint32_t k)
@@ -1513,29 +1539,31 @@ static void song_erase(uint32_t k)
     ui_message("SONG ERASED");
 }
 
-static void song_go(uint32_t op, uint32_t k)    /* SAVE > SONGS: 0 ERASE, 1 LOAD, 2 SAVE */
+/* SAVE > SONGS, and the editor's SONG: 0 ERASE, 1 LOAD, 2 SAVE -> 0 done, 1 no such song, 2 empty or unreadable, 3 stop
+ * first, 4 the flash, 5 too big (ERASE: 0) */
+static uint32_t song_go(uint32_t op, uint32_t k)
 {
     if (k >= NSONG)
-        return;
+        return 1;
     if (song.playing || transport_req) {
         ui_message("STOP FIRST");
-        return;
+        return 3;
     }
     if (!flash_ok) {
         ui_message("NO FLASH");
-        return;
+        return 4;
     }
-    if (op == 0u)
-        song_erase(k);
-    else if (op == 1u)
-        song_load(k);
-    else
-        song_save(k);
+    if (op == 1u)
+        return song_load(k);
+    if (op)
+        return song_save(k);
+    song_erase(k);
+    return 0;
 }
 #else
 static void songs_boot(void) {}
 static uint32_t song_info_of(uint32_t k) { (void)k; return 0; }
-static void song_go(uint32_t op, uint32_t k) { (void)op; (void)k; ui_message("NO FLASH"); }
+static uint32_t song_go(uint32_t op, uint32_t k) { (void)op; (void)k; ui_message("NO FLASH"); return 4; }
 #endif
 #endif
 #endif /* PROJ_HOST */

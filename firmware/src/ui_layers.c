@@ -180,7 +180,7 @@ static void pen_lane_move(int32_t s)
 /* KNOB 1..4 with step keys held: their sound / note (drums: the sound's lane; synth: every note), level,
  * ratchet, nudge (1/64 of a step, - early + late). knob 4 = PRESETS: a lock of ui.lock_par on them, made at
  * the track's value, then moved */
-static void steps_held_edit(uint32_t knob, int32_t s)
+KARMA_BT_SMALL static void steps_held_edit(uint32_t knob, int32_t s)
 {
     track_t *t = TSEL;
     uint32_t w, i;
@@ -423,8 +423,7 @@ static void layer_key(uint32_t layer, uint32_t k, uint32_t down)
             if (srec) {
                 ui_message("REC IS ON");
             } else {
-                arrangement_enabled ^= 1u;
-                ui_message(arrangement_enabled ? "SONG MODE" : "LOOP MODE");
+                song_mode_flip();
             }
         } else if (w == 13) {
             if (srec) {
