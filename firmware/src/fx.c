@@ -938,7 +938,8 @@ static void core1_voc(void *ctx)                /* (KARMA_VOC_EARLY) CPU1, befor
  * split ~11 s in turn on the FM-1: tracks 2 + 3 on CPU1 0 late, 1 + 2 4 (where the mean gap, ~20 us, had left it),
  * 2 alone 14, 1 + 3 70 with the least mean time of all: the steps' blocks (notes, drums: CPU0's) decide, not the mean.
  * So the heaviest track (core_peak) is CPU1's, with the lightest, the middle one or none, tried in that order: a split is
- * left only when halves were late in it (audio.c), each one's late halves a window are kept, and the least wins. All
+ * left only when halves were late in it (audio.c), each one's late halves a window are kept, and the least wins (a lost
+ * half, its stale audio played again, counts 8 late ones more: a late render is often not heard, a lost half is). All
  * forgotten when another track is the heaviest, or the split at work turns far worse than it was. (2026-12-27) A track's
  * weight is its most in the window: at the window's end, a pause of the heaviest sent a split without a late half away */
 #define BAL_WIN 4096u                           /* blocks (~3 s) */
@@ -946,7 +947,7 @@ static void core1_voc(void *ctx)                /* (KARMA_VOC_EARLY) CPU1, befor
 static int32_t bal_sum;
 static uint32_t bal_n;
 static int32_t bal_last;                        /* the last window's mean gap, ticks (editor ED_STAT) */
-static volatile uint32_t bal_late, bal_hot;     /* (audio.c) halves in this window late, over 85 % */
+static volatile uint32_t bal_late, bal_hot;     /* (audio.c) halves in this window late (lost: 8 more), over 85 % */
 static uint8_t bal_got[1u << NPART] = {BAL_NEW, BAL_NEW, BAL_NEW, BAL_NEW, BAL_NEW, BAL_NEW, BAL_NEW, BAL_NEW};
 static uint32_t bal_pk[NPART];                  /* core_peak's most in this window */
 static uint8_t bal_h = 0xFF;                    /* the heaviest track, as the splits were tried for */
@@ -967,7 +968,7 @@ static void core_balance(void)                  /* CPU0, after the join: the nex
     if (bal_n < BAL_WIN)
         return;
     bal_last = bal_sum / (int32_t)bal_n;
-    late = bal_late, hot = bal_hot;
+    late = (bal_late + 3u) >> 2, hot = bal_hot;         /* (by fours: 50 late and 13 lost a second fit bal_got) */
     bal_sum = 0, bal_n = 0, bal_late = 0, bal_hot = 0;
     for (k = 0; k < NPART; k++)
         pk[k] = bal_pk[k], bal_pk[k] = 0;
@@ -984,7 +985,7 @@ static void core_balance(void)                  /* CPU0, after the join: the nex
         return;
     late = late > 250u ? 250u : late;
     was = bal_got[w_mask];
-    if (was != BAL_NEW && late > 4u * was + 8u)
+    if (was != BAL_NEW && late > 4u * was + 2u)
         bal_forget();                                   /* (another sound, another section) */
     bal_got[w_mask] = (uint8_t)(was == BAL_NEW || bal_got[w_mask] == BAL_NEW ? late : (was + late + 1u) >> 1);
     lo = (h + 1u) % NPART, mid = (h + 2u) % NPART;
