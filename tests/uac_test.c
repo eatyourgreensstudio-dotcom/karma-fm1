@@ -459,6 +459,93 @@ static void test_resampler(void)
     }
 }
 
+/* `ms` of renders that start up to `late` us after their half and take up to a whole one, every `lost`th half never
+ * rendered (0: none), packets every ms */
+static void halves(uint32_t ms, uint32_t late, uint32_t lost)
+{
+    static uint32_t nh;
+    const uint64_t H = (uint64_t)((double)HALF_FRAMES / FS_DEV * 1e9);
+    uint64_t half = now_ns, end = now_ns + (uint64_t)ms * 1000000u, free_at = now_ns, t, blk = 0, len = 0;
+    uint32_t left = 0, wait = 0;
+    next_pkt = (now_ns / 1000000u + 1u) * 1000000u;
+    while (now_ns < end) {
+        if (!wait && !left) {                           /* the next half's render: when, how long */
+            lcg = lcg * 1103515245u + 12345u;
+            t = half + (late ? (uint64_t)((lcg >> 8) % late) * 1000u : 0u);
+            free_at = t > now_ns ? t : now_ns;
+            len = late ? H * 6u / 10u : H * 3u / 10u;
+            half += H;
+            wait = 1;
+            if (lost && ++nh % lost == 0u) {
+                wait = 0;
+                continue;
+            }
+        }
+        t = wait ? free_at : blk;
+        if (next_pkt <= t) {
+            now_ns = next_pkt;
+            lcg = lcg * 1103515245u + 12345u;
+            next_pkt = (now_ns / 1000000u + 1u) * 1000000u + (lcg >> 8) % 500000u;
+            take_packet();
+        } else if (wait) {
+            now_ns = t;
+            wait = 0;
+            uac_render_start();
+            left = HALF_FRAMES / 32u;
+            blk = now_ns + len / left;
+        } else {
+            now_ns = t;
+            render_block();
+            left--;
+            blk += len / (HALF_FRAMES / 32u);
+        }
+    }
+}
+/* overloaded, a lost half every 0.7 s: the band moves up by what was missing, then nothing is repeated; calm again, it
+ * comes back down, and no frame is dropped on the way */
+static void test_overload(uint32_t rate)
+{
+    uint32_t base, more;
+    char s[160];
+    usb.config = 1;
+    memset(&uac, 0, sizeof uac);
+    ua_w = ua_r = 0;
+    uac_stream(1);
+    uac_rate_set(rate);
+    uac.flowing = 1;
+    sine_mode = 0;
+    cons_n = 0;
+    cons_bad = cons_rep = 0;
+    halves(5000, 0, 0);
+    check("  calm: the band as it is", uac.more == 0 && uac.underruns == 0);
+    halves(5000, 3000, 120);
+    base = uac.underruns, more = uac.more;
+    halves(20000, 3000, 120);
+    snprintf(s, sizeof s, "%u Hz, late renders, a lost half every 0.7 s: %u short packets in 5 s, then %u in 20 s (+%u frames)", rate,
+             base, uac.underruns - base, more);
+    check(s, base > 0 && uac.underruns - base <= 4u && more <= UA_MORE && uac.overruns == 0);
+    base = uac.underruns;
+    halves(20000, 0, 0);
+    check("  calm again: nothing short, nothing dropped", uac.underruns == base && uac.overruns == 0 && uac.more < more);
+    uac_rate_set(rate == 44100u ? 48000u : 44100u);     /* the band raised, the rate changes: primed again, then in order */
+    halves(3000, 0, 0);
+    uac_rate_set(rate);
+    halves(100, 0, 0);
+    cons_n = cons_bad = 0;                              /* (at 48 kHz the frames are resampled: not counted) */
+    halves(3000, 0, 0);
+    check("  the rate changed and back, the band raised: nothing dropped", uac.overruns == 0 && uac.more > 0);
+    halves(620000, 0, 0);
+    snprintf(s, sizeof s, "  and the delay comes back (fill %u at a render start)", uac.fill_min);
+    check(s, uac.more == 0 && uac.fill_min < 200u && uac.underruns == base && uac.overruns == 0 &&
+          (rate != 44100u || cons_bad == 0));
+    halves(1000, 3000, 3);                              /* a third of the halves lost: the band at its most, then it is owed */
+    base = uac.owe;
+    snprintf(s, sizeof s, "  a third of the halves lost: the band stops at +%u, the rest owed (%u)", uac.more, base);
+    check(s, uac.more <= UA_MORE && uac.more >= UA_MORE - UA_MAXF && base > 0 && uac.overruns == 0);
+    halves(2u * base + 1000u, 0, 0);
+    check("  calm after that: made up, nothing dropped", uac.owe == 0 && uac.overruns == 0);
+}
+
 /* the stream at 48 kHz: renders at the I2S rate, packets at 1 kHz, what the host records is one clean sine */
 static void test_ring48(void)
 {
@@ -506,6 +593,8 @@ int main(void)
     test_rate();
     test_resampler();
     test_ring48();
+    test_overload(44100);
+    test_overload(48000);
     printf(fails ? "UAC TEST FAILED (%d)\n" : "uac: all ok\n", fails);
     return fails != 0;
 }

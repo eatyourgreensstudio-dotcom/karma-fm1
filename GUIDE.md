@@ -1040,7 +1040,7 @@ A learned CC sets that track's parameter whatever channel it comes on, and no lo
 
 ## 22. USB audio and Bluetooth
 
-On USB the FM-1 is also an audio input named **FM-1 KARMA** (the MIDI port has the same name): 44.1 or 48 kHz (the computer, phone or tablet picks), 16-bit stereo, class compliant, no driver. In your DAW, in Audacity or in a sampler app on your phone (with a USB-C cable or adapter) choose that input and record: you get the master output, exactly what the headphones play (after DUST, DUCK and FILT; the click and count-in too if they are on). MIDI, the editor and the installer keep working on the same cable.
+On USB the FM-1 is also an audio input named **FM-1 KARMA** (the MIDI port has the same name): 44.1 or 48 kHz (the computer, phone or tablet picks), 16-bit stereo, class compliant, no driver. In your DAW, in Audacity or in a sampler app on your phone (with a USB-C cable or adapter) choose that input and record: you get the master output, exactly what the headphones play (after DUST, DUCK and FILT; the click and count-in too if they are on). MIDI, the editor and the installer keep working on the same cable. On a part too dense for the processor the USB sound runs up to 9 ms later, so that it does not break up as well, and comes back to its usual delay in the minutes after (after 3.2).
 
 **HOME menu → AUDIO → USB AUDIO:**
 

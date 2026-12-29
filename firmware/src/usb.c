@@ -96,25 +96,30 @@ static struct {
  * plus its place in the render: 80..256 frames, ~3.8 ms on average (256-frame halves and a 96..160
  * band: ~5.8 ms). Measured under load (65 % CPU): a 64..112 band started renders at
  * 48..119 with no glitch; one render was once seen 29 frames under the floor: a packet (46) must
- * still be in hand then. */
-#define UA_N 512u                /* ring, frames (16-bit L | R << 16); a power of two */
+ * still be in hand then.
+ * Overloaded, that is not enough: a lost half (audio.c audio_lost) is 256 frames never written, and four tracks at ~100 %
+ * left the ring empty ~85 times a second. So the band moves up by what was missing (uac.more), up to UA_MORE (8.7 ms), and
+ * comes back down a frame every 256 halves (~1.5 s): a song that never runs short keeps the delay above. The ring has the
+ * room, in the stems ring's memory */
+#define UA_N 1024u               /* ring, frames (16-bit L | R << 16); a power of two */
+#define UA_MORE 384u
 #define UA_PRIME 104u            /* silence ahead of the first rendered frame */
 #define UA_LO 80u                /* a render may start late: keep a packet and more in hand */
 #define UA_HI 128u
 #define UAC_RATE 44100u
 #if FELUCCA_UAC_48K
-/* 48 kHz: the same times in 48 kHz frames (x 160 / 147); a render of HALF_FRAMES gives 139..140 frames */
+/* 48 kHz: the same times in 48 kHz frames (x 160 / 147); a render of HALF_FRAMES (256) gives 278..279 frames */
 #define UA_PRIME48 113u
 #define UA_LO48 87u
 #define UA_HI48 139u
 #define UA_REND48 ((HALF_FRAMES * 160u + 146u) / 147u)
 #define UA_MAXF 49u              /* frames in the largest packet: 48 + 1 */
-_Static_assert(UA_HI48 + UA_REND48 + UA_MAXF < UA_N, "the ring holds the band, a render and a packet (48 kHz)");
+_Static_assert(UA_HI48 + UA_MORE + UA_REND48 + UA_MAXF < UA_N, "the ring holds the band, a render and a packet (48 kHz)");
 #else
 #define UA_MAXF 46u              /* frames in the largest packet */
 #endif
 #define UAC_MAXP (UA_MAXF * 4u)
-_Static_assert(UA_HI + HALF_FRAMES + UA_MAXF < UA_N, "the ring holds the band, a render and a packet");
+_Static_assert(UA_HI + UA_MORE + HALF_FRAMES + UA_MAXF < UA_N, "the ring holds the band, a render and a packet");
 /* STEMS: 6 channels of 16 bit, 3 words a frame; 46 frames a packet at most (44.1's 45 + 1: 552 bytes, JIANT 0.9.8) */
 #define UA_NCH (6u + 2u * FELUCCA_UAC_SPK)            /* (MANTRA 0.9.19: + the USB input, IN L R, stems 7 and 8) */
 #define UA_WS (UA_NCH / 2u)
@@ -178,6 +183,8 @@ static struct {
     volatile uint32_t fill_min;  /* ring fill when the last render started */
     uint32_t acc;                /* 44.1 frames per ms: 0.1 frame steps */
     uint32_t last[UA_WS];        /* the last frame sent, repeated on an underrun */
+    uint8_t calm;                /* renders until the band comes down a frame (all of them count) */
+    uint32_t more;               /* what underruns added to the stereo ring's band, frames */
     uint32_t owe, repaid;        /* frames an underrun repeated, not yet made up; made up (JIANT 0.8.9) */
     uint32_t starts, pkts, frames;               /* frames in packets sent from the ring */
     uint32_t underruns, overruns, missed;        /* glitches: ring empty (repeat), ring full (drop), no packet ready */
@@ -607,7 +614,7 @@ static void uac_stream(uint32_t alt)                    /* SET_INTERFACE, config
     uac.alt = (uint8_t)alt;
     uac.acc = 0;
     uac.last[0] = uac.last[1] = uac.last[2] = 0;
-    uac.owe = 0;
+    uac.owe = uac.more = 0;
     if (alt) {                                          /* (the fill range of the last stream stays readable) */
         uac.starts++;
         uac.fill_lo = 0xFFFFFFFFu;
@@ -1429,6 +1436,8 @@ static __attribute__((noinline)) void uac_render_start(void)   /* audio ISR, bef
     }
     fill = ua_w - ua_r;
     uac.fill_min = fill;
+    if (uac.more && !++uac.calm)
+        uac.more--;                                     /* (a raise by TIMER5 in between is lost: the next one makes it up) */
     if (fill < uac.win_rs_lo)
         uac.win_rs_lo = fill;
     if (fill < uac.fill_lo)
@@ -1594,8 +1603,8 @@ FM1_HOT static __attribute__((noinline)) void uac_squeeze(uint32_t *d, uint32_t 
 }
 
 /* the next packet into d: 44 / 45 frames (+-1 to hold the ring's fill), from the ring or, until it is
- * primed, silence. An empty ring repeats the last frame (and owes it: a later packet takes one frame more of the
- * ring, squeezed, JIANT 0.8.9). Returns the frame count. */
+ * primed, silence. An empty ring repeats the last frame, and moves the band up by as much; STEMS, or the band at its
+ * highest, owe it instead: a later packet takes one frame more of the ring, squeezed (JIANT 0.8.9). Returns the frame count. */
 FM1_HOT static uint32_t uac_packet(uint32_t *d)
 {
     uint32_t n = 44u, r, fill, k, i, j, fw = UA_FW, lo = usb_stems ? UA_LOS : UA_LO, hi = usb_stems ? UA_HIS : UA_HI;
@@ -1613,6 +1622,8 @@ FM1_HOT static uint32_t uac_packet(uint32_t *d)
             n++;
         }
     }
+    if (!usb_stems)
+        lo += uac.more, hi += uac.more;
     if (!uac.go || uac.ring48 != uac.r48) {             /* not primed (at this rate) yet */
         for (i = 0; i < n * fw; i++)
             d[i] = 0;
@@ -1650,7 +1661,10 @@ FM1_HOT static uint32_t uac_packet(uint32_t *d)
     }
     if (k < n) {
         uac.underruns++;
-        uac.owe += n - k;
+        if (!usb_stems && uac.more < UA_MORE - UA_MAXF)
+            uac.more += n - k;                          /* (kept as reserve: nothing to make up) */
+        else
+            uac.owe += n - k;
         for (; i < n; i++)
             for (j = 0; j < fw; j++)
                 d[i * fw + j] = k ? d[(k - 1u) * fw + j] : uac.last[j];
