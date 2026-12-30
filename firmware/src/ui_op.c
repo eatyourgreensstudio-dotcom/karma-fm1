@@ -25,7 +25,7 @@ static void op_box(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)   /* 
 }
 
 /* the header: [tag] title | BPM, play / stop, the four beats, REC, the battery */
-static void op_header(const char *tag, uint16_t tc, const char *title, uint32_t *cache)
+KARMA_BT_SMALL static void op_header(const char *tag, uint16_t tc, const char *title, uint32_t *cache)
 {
     char b[12];
     uint32_t beat = clk_beat, k, playing = song.playing;
@@ -89,7 +89,7 @@ static int op_is_num(const char *s)
 #if KARMA_ANN
 static void opk_take(const char *const lab[4], const char *const val[4], const char *const *unit);   /* (ui_draw.c) */
 #endif
-static void op_knobs(const char *const lab[4], const char *const val[4], const char *const *unit, const int32_t ratio[4],
+KARMA_BT_SMALL static void op_knobs(const char *const lab[4], const char *const val[4], const char *const *unit, const int32_t ratio[4],
                      uint32_t dim, uint32_t sig, uint32_t *cache)
 {
     uint32_t k;
@@ -981,7 +981,7 @@ static void op_hex_scene(void)
  * knob from the tip of its wand, each in the knob's colour and as strong as the knob is turned: KNOB 1 a
  * bolt of lightning, KNOB 2 two ribbons that wave, KNOB 3 stars that bounce away, smaller each, KNOB 4
  * rings that spread. The selected track's sound moves them, each note flicks the wand. */
-static void op_fx_scene(const int32_t ratio[4])
+KARMA_BT_SMALL static void op_fx_scene(const int32_t ratio[4])
 {
     static uint32_t ph;
     uint32_t sel = song.sel & 3u, live, rnd, j;

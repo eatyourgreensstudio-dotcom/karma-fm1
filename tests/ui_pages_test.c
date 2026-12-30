@@ -60,7 +60,7 @@ static void project_save(uint32_t i) { (void)i; saves++; ui_message("SAVED"); }
 static void project_load(uint32_t i) { (void)i; loads++; }
 static void project_erase(uint32_t i) { (void)i; erases++; ui_message("ERASED"); }
 static uint32_t song_ops[3], song_last = 99;                  /* (3.0.5) SAVE > SONGS: ERASE LOAD SAVE */
-static void song_go(uint32_t op, uint32_t k) { song_ops[op % 3u]++; song_last = k; }
+static uint32_t song_go(uint32_t op, uint32_t k) { song_ops[op % 3u]++; song_last = k; return 0; }
 static uint32_t song_info_of(uint32_t k) { return k == 0u ? 0x83u : 0u; }   /* SONG 1: parts 1, 2 */
 static void arrangement_save(void) {}
 static uint32_t arrangement_ready(void) { return 3; }

@@ -37,6 +37,8 @@ $CC -o "$OUT/storage_test" tests/storage_test.c
 run "flash storage (A/B, torn writes)" "$OUT/storage_test"
 $CC -o "$OUT/lz_test" tests/lz_test.c -Ifirmware/src
 run "saved songs: LZ4 blocks round-trip, never overrun (3.0.5)" "$OUT/lz_test"
+$CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/song_usb_test" tests/song_usb_test.c $PLX -lm
+run "saved songs over USB: SONG (95), backup objects 40..42, damaged ones refused, PLAY to the end" "$OUT/song_usb_test"
 
 $CC -o "$OUT/recovery_test" tests/recovery_test.c
 run "application USB recovery and boot-loop guard" "$OUT/recovery_test"
