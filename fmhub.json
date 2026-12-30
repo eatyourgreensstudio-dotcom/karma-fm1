@@ -1,5 +1,5 @@
 {
-  "what": "A four-track groovebox: an acid bass or a Juno-style poly, physical modelling, two dozen synthesis models and a drum synth. A 64-step sequencer with song mode, generators that write parts on one chord plan, pixel characters, and USB audio with six stems, MIDI out and DAW sync.",
+  "what": "A four-track groovebox: acid bass, Juno-style poly, physical modelling, two dozen synthesis models and a drum synth. Record into it over USB or Bluetooth, slice it, or sing through the vocoder. A 64-step sequencer with song mode, generators that write parts, Bluetooth MIDI and stems over USB.",
   "author": "Ariel Muchnik",
   "kinds": [
     "groove"
