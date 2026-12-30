@@ -73,7 +73,7 @@
   <div id="help" hidden><p id="help-head"></p><ol id="help-list"></ol></div>
   <pre id="log"></pre>
   <a class="ed" href="../editor/" data-t="editor"></a>
-  <p class="small"><a href="../editor/karma-editor.html" download="karma-editor-3.2.html" data-t="edOffline"></a></p>
+  <p class="small"><a href="../editor/karma-editor.html" download="karma-editor-3.2.1.html" data-t="edOffline"></a></p>
   <hr>
   <p class="small" data-t="direct"></p>
   <p class="small" data-t="beta"></p>
@@ -635,7 +635,7 @@ const sayK = (k, arg = "") => { lastKey = k; lastArg = arg; $("status").textCont
 const say = (txt) => { lastKey = null; $("status").textContent = txt; };
 const log = (t) => { $("log").textContent += t + "\n"; };
 let image = null;
-const meta = {"version": "3.2", "product": "FM-1_926", "pkg": "../../firmware/karma-3.2.fwsc", "sha256": "d74b008a02d8fa58e63a2e1e8b9577eb3bb4053f71b5f8ae6c01691b8cd341d8"};
+const meta = {"version": "3.2.1", "product": "FM-1_926", "pkg": "../../firmware/karma-3.2.1.fwsc", "sha256": "d0ee19b958371790cbb66c2c3be83ad62267c047930f9de1cb020a31ca34ccf8"};
 
 let writing = false;
 const lockAll = (on) => {

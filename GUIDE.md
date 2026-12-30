@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/logo/karma-logo.svg" alt="KARMA" width="420"></p>
 
-# KARMA 3.2 — The Complete Guide
+# KARMA 3.2.1 — The Complete Guide
 
 Everything KARMA does, every button, every combination, every page, in one place. This guide is written to be read from the top the first time, then used as a reference: the [cheat sheet](#26-cheat-sheet) at the end has every combination on one page.
 
