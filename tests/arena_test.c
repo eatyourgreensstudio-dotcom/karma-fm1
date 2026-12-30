@@ -41,6 +41,8 @@ static const cfg_t CFG[] = {   /* (2026-10-19: the engines that are left: ACID, 
     {ENGI_PRISM, 47, -1, "PLAITS MODAL (her C++)"},
     {ENGI_PRISM, 23, -1, "PLAITS HOUSE STAB (CHORD: its own model, in the same arena)"},   /* (2026-10-31, Ariel's
                                 * song: CHORD wrote the arena, Plaits' MODAL then ran a stale instance: a crash) */
+    {ENGI_PRISM, 2, -1, "PLAITS WEST PLUCK (FOLD: no state in the arena)"},   /* (FOLD cleared the slot under Plaits'
+                                * MODAL, still marked as set up: a crash on the way back) */
 };
 static const uint8_t LIVE[] = {ENGI_ACID, ENGI_JUNO, ENGI_PRISM, ENGI_ELEM};
 #define NCFG (sizeof CFG / sizeof CFG[0])
