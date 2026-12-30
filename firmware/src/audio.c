@@ -93,14 +93,14 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
     t5_nested_ticks = 0;
     fm1_audio_ack_aux(p);
     if (p & FM1_AUDIO_HALF) {
-        uint32_t half = fm1_audio_free_half(), b, us;
+        uint32_t half = fm1_audio_free_half(), b, us, lost;
         int32_t *o = &abuf[half * HALF_WORDS];
         fm1_audio_ack_half();                           /* first (KARMA 3.0, after JIANT FM 0.8.9): a flip during a late
                                                          * render stays pending and this ISR runs again for the other
                                                          * half at once; acked after the render, every late half lost the
                                                          * next one (its stale audio played again, USB packets short) */
-        if (half == audio_last_half)
-            audio_lost++;
+        lost = half == audio_last_half;
+        audio_lost += lost;
         audio_last_half = (uint8_t)half;
         if (shed_req) {
             shed_voice(shed_req > 1u);                  /* (3.1.3) 1 = light (effects, quiet tails), 2 = notes too */
@@ -142,7 +142,7 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
 #if KARMA_DUAL_CORE && KARMA_BAL_MEAS
         if (fm1_ms > 12000u) {                          /* (not the start's: the caches cold, the project loading) */
             bal_hot += shed_over & 1u;                  /* (3.2) the split between the cores: fx.c core_balance */
-            bal_late += fm1_audio_free_half() != half;
+            bal_late += (fm1_audio_free_half() != half) + 8u * lost;   /* (a lost half is always heard, a late one often not) */
         }
 #endif
         if (fm1_audio_free_half() != half)

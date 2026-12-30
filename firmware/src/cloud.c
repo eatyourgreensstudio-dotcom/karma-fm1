@@ -95,13 +95,21 @@ static void cloud_init(void)
 /* (3.1.3) PLAITS' MODAL (Plaits' modal_voice.cc) plays 24 resonator modes a voice; measured on an FM-1: about twice
  * FOLD's cost, a MODAL sound with two more tracks and the drums ~60 late halves a second. When audio.c sheds, MODAL
  * plays 4 fewer (its highest, the quietest), down to 8; ~1 s without an overload gives 4 back. Asked by each MODAL
- * voice as it renders (on either core) */
+ * voice as it renders (on either core). ACID asks at each note (acid_lite): under 24 it plays without oversampling, so
+ * its first shed is taken by ACID; the next ones go on (MODAL's modes, if it plays, the drums, the notes) */
 #define MODAL_MIN 8u
 static volatile uint8_t modal_cap = 24u, modal_seen;
 uint32_t karma_modal_modes(void)
 {
     modal_seen = 1;
     return modal_cap;
+}
+static uint32_t acid_lite(void)
+{
+    if (modal_cap < 24u)
+        return 1;
+    modal_seen = 1;
+    return 0;
 }
 static int modal_shed(void)                           /* 1 = 4 modes fewer */
 {

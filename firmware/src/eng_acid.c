@@ -34,11 +34,18 @@ static acid_slot_t *acid_slot(track_t *t)
     return A;
 }
 
+static uint32_t acid_lite(void);                       /* (cloud.c, after) */
 static void acid_note_on(track_t *t, voice_t *v)
 {
     acid_slot_t *A = acid_slot(t);
+    uint32_t lite;
     if (!A || v != &t->v[0])
         return;
+    /* overloaded: no oversampling from this note on, ~0.6 of the work (on a computer); full again, once calm, with a note not held
+     * into: the attack covers the step. Never with CUT, RES and ENV all near the top: it would sing louder, and clip */
+    lite = t->p[P_E1] + t->p[P_E2] + t->p[P_E3] < 320 && acid_lite();
+    if (lite || !A->b.gate)
+        A->b.lite = (int)lite;
     A->trig = 1;                                      /* (the 303 is told in the next render: it needs the pitch) */
     A->acc = v->vel >= 120u;
     A->slide = t->slide_glide && A->b.gate;           /* a step's SLIDE into this one, the last note still held */
